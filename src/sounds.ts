@@ -1,8 +1,9 @@
 // Interface sounds, synthesised with the Web Audio API so there are no files to load.
 //
-// Every tuned sound comes from D major pentatonic, so any two of them, together or one after the
-// other, agree. Notes are a soft wooden bar (a mallet) or a music-box tine, movement is filtered
-// air, and everything plays in one small room, so a whole interface sounds like a single instrument.
+// Every tuned sound comes from one pentatonic scale (tuning.ts; D major unless configured), so any
+// two of them, together or one after the other, agree. Each recipe names an instrument (a mallet, a
+// tine, a marimba) and the kit in use (kits.ts) decides how it sounds. Movement is filtered air, and
+// everything plays in one room, so a whole interface sounds like a single instrument.
 
 import { KITS } from "./kits.js";
 import { getSoundConfig, isSoundEnabled, setSoundEnabled } from "./settings.js";

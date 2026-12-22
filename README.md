@@ -1,8 +1,8 @@
 # woodnote
 
-Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. There are no audio files to load and no dependencies. It is about 10 kB gzipped.
+Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. There are no audio files to load and no dependencies. It is about 13 kB gzipped.
 
-Every tuned sound except `error` comes from D major pentatonic, so any two of them, together or one after the other, sound right. Sounds drift a little each time they play, so one heard twenty times is never quite the same twice.
+Every tuned sound except `error` comes from one pentatonic scale, D major unless you pick another, so any two of them, together or one after the other, sound right. Four kits change the instruments without changing the tune. Sounds drift a little each time they play, so one heard twenty times is never quite the same twice.
 
 **[Hear every sound](https://vpn-cli.github.io/woodnote/)**
 
@@ -105,6 +105,35 @@ To choose the sound yourself, use data attributes:
 | `added`                      | A marimba run that lands at 0.65s, for something flying into a list     |
 | `landing`                    | A slow marimba phrase over a deep bass, about five seconds long         |
 
+## Kits, keys and scales
+
+```js
+import { configureSound } from "woodnote";
+
+configureSound({ kit: "felt", key: "A", scale: "minor" });
+```
+
+Every sound plays on the kit you choose, in the key and scale you choose. The defaults are `wood`, `D` and `major`, which is how woodnote has always sounded.
+
+| Kit     | What it is                                                                        |
+| ------- | --------------------------------------------------------------------------------- |
+| `wood`  | Wooden bars, music-box tines and a marimba, in a small, warm room                 |
+| `glass` | Taps on glass, small bells and a vibraphone, in a bright, open hall               |
+| `felt`  | Muted notes, as if every hammer were wrapped in felt, in a small, dark room       |
+| `chip`  | Square and triangle waves and stepped noise, like an old game console, almost dry |
+
+The kits are balanced to about the same loudness as `wood`, so switching one doesn't make a page noticeably louder or quieter.
+
+`key` is any of the twelve, written `"C"`, `"F#"` or `"Bb"` (sharps and flats both work). The root moves to within half an octave of D, so no key sits much higher or lower than another. `scale` is one of three pentatonic scales:
+
+| Scale       | Semitones above the root | Sounds                        |
+| ----------- | ------------------------ | ----------------------------- |
+| `major`     | 0, 2, 4, 7, 9            | Bright and settled            |
+| `minor`     | 0, 3, 5, 7, 10           | Darker and calmer             |
+| `suspended` | 0, 2, 5, 7, 10           | Open, neither major nor minor |
+
+In every scale, `error` plays two falling notes just outside it. A kit, key or scale woodnote doesn't know is reported with `console.warn` and the current one kept. Changes apply to the next sound played, and a sound still ringing when the kit changes is cut short. `KIT_NAMES`, `KEY_NAMES` and `SCALE_NAMES` list the accepted values.
+
 ## API
 
 ```ts
@@ -115,7 +144,8 @@ import {
   isSoundEnabled, // () => boolean
   setSoundEnabled, // (on: boolean) => void
   onSoundChange, // (listener: (on: boolean) => void) => () => void
-  configureSound, // ({ storageKey?, volume? }) => void
+  configureSound, // ({ storageKey?, volume?, kit?, key?, scale? }) => void
+  getSoundConfig, // () => { storageKey, volume, kit, key, scale }
   primeSound, // (force?: boolean) => void
   prepareSound, // () => void
   playOnArrival, // (name, waitMs) => void
@@ -123,6 +153,9 @@ import {
   renderSound, // (name, options?, seconds?) => Promise<AudioBuffer>
   cueFor, // (element) => { name, step? } | null
   SOUND_NAMES,
+  KIT_NAMES,
+  KEY_NAMES,
+  SCALE_NAMES,
 } from "woodnote";
 ```
 
@@ -131,7 +164,8 @@ import {
 - **`toggleSound()`** turns sounds on or off, remembers the choice and returns it. It plays `sound-on`, or plays `sound-off` before going quiet.
 - **`setSoundEnabled(on)`** does the same without a sound.
 - **`onSoundChange(listener)`** calls `listener` whenever sounds are turned on or off.
-- **`configureSound({ storageKey, volume })`** sets the `localStorage` key for the visitor's choice (default `"woodnote"`, or `null` to remember nothing) and the overall volume from 0 to 1.
+- **`configureSound({ storageKey, volume, kit, key, scale })`** sets the `localStorage` key for the visitor's choice (default `"woodnote"`, or `null` to remember nothing), the overall volume from 0 to 1, and the [kit, key and scale](#kits-keys-and-scales). Fields you leave out keep their current value.
+- **`getSoundConfig()`** returns the settings in use.
 - **`primeSound()`** wakes audio from inside a gesture. `attachSounds` does this for you.
 - **`prepareSound()`** builds the audio engine ahead of a sound that has to be on time, at a moment when nothing else is happening.
 - **`playOnArrival(name, waitMs)`** plays a sound as the page loads. A browser won't play it before the visitor has pressed something, so it waits up to `waitMs` for that first press and plays then.
