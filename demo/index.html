@@ -678,6 +678,25 @@
         font-size: 0.9375rem;
         font-weight: 600;
       }
+
+      /* Sounds of your own */
+      .own {
+        display: grid;
+        gap: 1rem;
+        justify-items: start;
+      }
+      .own .sizes button {
+        font-family: var(--mono);
+        font-size: 0.8125rem;
+      }
+      .own pre {
+        justify-self: stretch;
+      }
+      .own p {
+        margin: 0;
+        color: var(--ink-2);
+        font-size: 0.875rem;
+      }
       footer {
         margin-top: 4.5rem;
         padding-top: 1.5rem;
@@ -896,6 +915,27 @@
         <textarea id="type" aria-label="Type to hear the keys" placeholder="Type here"></textarea>
       </section>
 
+      <section aria-labelledby="own">
+        <h2 id="own">Your own sounds</h2>
+        <p class="section-lede">
+          <code>defineSound()</code> makes a sound of your own from the same instruments. It plays on the kit,
+          in the key and scale picked at the top of the page, and in the same room as the rest. Press one of
+          these to hear it and see the code that made it.
+        </p>
+        <div class="own">
+          <div class="sizes" role="group" aria-label="Sounds defined on this page" id="own-pick">
+            <button type="button" aria-pressed="true" value="coin" data-sound="coin">coin</button>
+            <button type="button" aria-pressed="false" value="bubble" data-sound="bubble">bubble</button>
+            <button type="button" aria-pressed="false" value="unlock" data-sound="unlock">unlock</button>
+          </div>
+          <pre><code id="own-code"></code></pre>
+          <p>
+            Play one with <code>playSound("coin")</code>, or give a button <code>data-sound="coin"</code>, as
+            these have.
+          </p>
+        </div>
+      </section>
+
       <section aria-labelledby="use">
         <h2 id="use">Use it</h2>
         <p class="section-lede">
@@ -937,6 +977,7 @@ form.<span class="t-call">addEventListener</span>(<span class="t-str">"submit"</
         bindSoundToggle,
         configureSound,
         cueFor,
+        defineSound,
         getSoundConfig,
         playSound,
         slideStep,
@@ -974,6 +1015,64 @@ form.<span class="t-call">addEventListener</span>(<span class="t-str">"submit"</
         group.append(heading, chips);
         groups.append(group);
       }
+
+      // Three sounds of our own. The code shown for each is built from its recipe here, so it is what plays.
+      const OWN = {
+        coin: {
+          room: 0.2,
+          play({ mallet, chime, note }) {
+            mallet(note(5));
+            chime(note(10), { at: 0.08 });
+          },
+        },
+        bubble: {
+          room: 0.25,
+          play({ blip, drift }) {
+            blip(300 * drift(0.1), { glideTo: 900, decay: 0.1 });
+            blip(520 * drift(0.1), { at: 0.07, glideTo: 1400, decay: 0.08, level: 0.8 });
+          },
+        },
+        unlock: {
+          room: 0.3,
+          play({ mallet, chime, glow, note }) {
+            [3, 5, 7, 8].forEach((n, i) => mallet(note(n), { at: i * 0.06 }));
+            chime(note(13), { at: 0.26 });
+            glow([note(0), note(3)], { length: 1.2, from: 300, to: 2400 });
+          },
+        },
+      };
+      for (const [name, recipe] of Object.entries(OWN)) defineSound(name, recipe);
+
+      const ownCode = document.getElementById("own-code");
+      const TOKEN = /("[^"]*")|\b(const|return)\b|([A-Za-z_$][\w$]*)(?=\()/g;
+      const showOwn = (name) => {
+        const { room, play } = OWN[name];
+        // The method's own source, moved left to sit inside the object.
+        const lines = play.toString().split("\n");
+        const base = lines.at(-1).search(/\S/);
+        const method = [lines[0], ...lines.slice(1).map((line) => "  " + line.slice(base))].join("\n");
+        const source = `defineSound(${JSON.stringify(name)}, {\n  room: ${room},\n  ${method},\n});`;
+        const parts = [];
+        let last = 0;
+        for (const match of source.matchAll(TOKEN)) {
+          parts.push(source.slice(last, match.index));
+          const className = match[1] ? "t-str" : match[2] ? "t-key" : "t-call";
+          parts.push(Object.assign(document.createElement("span"), { className, textContent: match[0] }));
+          last = match.index + match[0].length;
+        }
+        parts.push(source.slice(last));
+        ownCode.replaceChildren(...parts);
+      };
+      showOwn("coin");
+      const ownPick = document.getElementById("own-pick");
+      ownPick.addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        for (const other of ownPick.querySelectorAll("button")) {
+          other.setAttribute("aria-pressed", String(other === button));
+        }
+        showOwn(button.value);
+      });
 
       // Hover sounds are opt-in, so the checkbox below attaches again with them on or off.
       let detach = attachSounds();
