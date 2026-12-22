@@ -11,7 +11,13 @@ export interface Cue {
 
 /** Everything a visitor can press. Form fields are heard through their change events instead. */
 export const PRESSABLE =
-  "a[href], button, [role='button'], [role='tab'], [role='option'], [role='radio'], [role='switch'], [role='menuitem'], summary";
+  "a[href], button, input[type='button'], input[type='submit'], input[type='reset'], [role='button'], [role='tab'], [role='option'], [role='radio'], [role='switch'], [role='checkbox'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], summary";
+
+/** A checkbox or radio button that is an `<input>`, heard through its change event rather than its press. */
+export function isHeardOnChange(el: Element) {
+  const type = el.tagName === "INPUT" ? (el as HTMLInputElement).type : "";
+  return type === "checkbox" || type === "radio";
+}
 
 const SILENT = "[data-sound='custom'], [data-sound='none']";
 const GROUP = "[role='tablist'], [role='radiogroup'], [role='listbox'], [role='group'], [role='toolbar']";
@@ -72,12 +78,13 @@ export function cueFor(el: Element): Cue | null {
   if (expanded !== null) return { name: expanded === "true" ? "collapse" : "expand" };
 
   const role = el.getAttribute("role");
-  if (role === "switch") {
+  // On or off, whatever it is drawn as: a switch, a checkbox built from a button, a menu's checkbox item.
+  if (role === "switch" || role === "checkbox" || role === "menuitemcheckbox") {
     return { name: el.getAttribute("aria-checked") === "true" ? "deselect" : "select", step: 2 };
   }
 
   const chosen = el.getAttribute("aria-selected") ?? el.getAttribute("aria-checked");
-  if (role === "tab" || role === "radio" || role === "option" || chosen !== null) {
+  if (role === "tab" || role === "radio" || role === "option" || role === "menuitemradio" || chosen !== null) {
     return chosen === "true" ? { name: "tap" } : choosing(el);
   }
 

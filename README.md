@@ -79,11 +79,12 @@ In Next.js and other React Server Components setups, `<SoundToggle />` can go st
 | A button or link                                  | `tap`                                                                                 |
 | A tab, radio or option (`role="tab"` and so on)   | `select`, with a note set by its place in the group                                   |
 | The tab or option already chosen                  | `tap`                                                                                 |
-| `role="switch"`                                   | `select` when it turns on, `deselect` when it turns off                               |
+| `role="switch"`, `role="checkbox"`                | `select` when it turns on, `deselect` when it turns off                               |
+| A menu's items (`role="menuitem"` and its kinds)  | `tap`; a checkbox item turns on and off, a radio item is chosen like a tab            |
 | `aria-pressed` buttons side by side               | act as one choice, like tabs                                                          |
 | A single `aria-pressed` button                    | acts as a switch                                                                      |
 | `<summary>` or `aria-expanded`                    | `expand` or `collapse`                                                                |
-| `<input type="radio">`, `<input type="checkbox">` | heard when they change, by click or arrow key                                         |
+| `<input type="radio">`, `<input type="checkbox">` | heard when they change, by click or arrow key, once even with `role="switch"`         |
 | `<select>`                                        | `select` when its choice changes, with a note set by the option's place               |
 | Arrow keys in a tab list, radio group or list box | `select` when they move the choice; moving focus alone is silent                      |
 | `<input type="range">`                            | `slide` as it moves, once for each tenth of its range, its note rising with the value |

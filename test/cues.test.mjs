@@ -52,6 +52,26 @@ test("a switch selects when off and deselects when on", () => {
   });
 });
 
+test("a checkbox built from a button, and a menu's checkbox item, turn on and off like a switch", () => {
+  for (const role of ["checkbox", "menuitemcheckbox"]) {
+    const off = mount(`<div role='menu'><button role='${role}' aria-checked='false'>x</button></div>`, "button");
+    const on = mount(`<div role='menu'><button role='${role}' aria-checked='true'>x</button></div>`, "button");
+    assert.deepEqual(cueFor(off), { name: "select", step: 2 }, role);
+    assert.deepEqual(cueFor(on), { name: "deselect", step: 2 }, role);
+  }
+});
+
+test("a menu's radio items are chosen by place, and plain items and input buttons tap", () => {
+  const menu = `<div role='menu'><div role='group'>
+    <div role='menuitemradio' aria-checked='true'>Light</div>
+    <div role='menuitemradio' aria-checked='false' id='dark'>Dark</div>
+  </div><div role='menuitem' id='copy'>Copy</div></div>`;
+  assert.deepEqual(cueFor(mount(menu, "#dark")), { name: "select", step: 1 });
+  assert.deepEqual(cueFor(mount(menu, "[aria-checked='true']")), { name: "tap" });
+  assert.deepEqual(cueFor(mount(menu, "#copy")), { name: "tap" });
+  assert.deepEqual(cueFor(mount("<form><input type='submit' value='Send'></form>", "input")), { name: "tap" });
+});
+
 test("a tab's note follows its place in the tab list; the current tab only taps", () => {
   const tabs = `<div role='tablist'>
     <button role='tab' aria-selected='true'>A</button>

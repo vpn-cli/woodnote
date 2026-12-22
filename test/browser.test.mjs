@@ -476,6 +476,22 @@ test("choosing in a drop-down list is heard", async () => {
   await page.evaluate(() => document.getElementById("pick").remove());
 });
 
+test("a checkbox input with role=switch is heard once, like any checkbox", async () => {
+  await page.evaluate(() =>
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<label id="plain-box"><input type="checkbox" checked> Plain</label>
+       <label id="switch-box"><input type="checkbox" role="switch" checked> Switch</label>`
+    )
+  );
+  // Turning each off: a plain checkbox plays deselect; the switch used to play select at the press too.
+  const plain = await startedBy(page, () => page.click("#plain-box input"));
+  const asSwitch = await startedBy(page, () => page.click("#switch-box input"));
+  assert.ok(plain > 0, "the plain checkbox made no sound");
+  assert.equal(asSwitch, plain);
+  await page.evaluate(() => document.querySelectorAll("#plain-box, #switch-box").forEach((el) => el.remove()));
+});
+
 test("hover is silent unless attachSounds was asked for it", async () => {
   await page.mouse.move(1, 1);
   assert.equal(await startedBy(page, () => page.hover("#press")), 0);

@@ -1,4 +1,4 @@
-import { CHOICES, PRESSABLE, choiceCue, chosenIn, cueFor, isSilenced, radioStep, slideStep, type Cue } from "./cues.js";
+import { CHOICES, PRESSABLE, choiceCue, chosenIn, cueFor, isHeardOnChange, isSilenced, radioStep, slideStep, type Cue } from "./cues.js";
 import { isSoundUnlocked, playSound, prepareSound } from "./sounds.js";
 
 /** The keys that move the choice in a tab list, radio group or list box. */
@@ -29,8 +29,15 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
   const target: EventTarget | null = root ?? (typeof document === "undefined" ? null : document);
   if (!target) return () => {};
 
+  // An <input> checkbox given a role (role="switch" is common) is still a checkbox: its change is heard,
+  // so its press is not, or it would sound twice.
+  const pressableAt = (target: EventTarget | null) => {
+    const el = (target as Element | null)?.closest?.(PRESSABLE) ?? null;
+    return el && !isHeardOnChange(el) ? el : null;
+  };
+
   const press = (pressed: EventTarget | null, x?: number) => {
-    const el = (pressed as Element | null)?.closest?.(PRESSABLE);
+    const el = pressableAt(pressed);
     if (!el) return;
     const cue = cueFor(el);
     if (cue) playSound(cue.name, { x: x ?? across(el), step: cue.step });
@@ -46,7 +53,7 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
     touched = null;
     if (pointer.button !== 0) return;
     if (pointer.pointerType === "touch") {
-      const el = (pointer.target as Element | null)?.closest?.(PRESSABLE);
+      const el = pressableAt(pointer.target);
       const cue = el ? cueFor(el) : null;
       if (el && cue) touched = { el, cue };
       return;
@@ -65,7 +72,7 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
     if (click.detail === 0) return press(click.target);
     const touch = touched;
     touched = null;
-    if (touch && (click.target as Element | null)?.closest?.(PRESSABLE) === touch.el) {
+    if (touch && pressableAt(click.target) === touch.el) {
       playSound(touch.cue.name, { x: click.clientX / window.innerWidth, step: touch.cue.step });
     }
   };
