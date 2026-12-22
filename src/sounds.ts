@@ -5,6 +5,7 @@
 // tine, a marimba) and the kit in use (kits.ts) decides how it sounds. Movement is filtered air, and
 // everything plays in one room, so a whole interface sounds like a single instrument.
 
+import { definedSounds, toolsFor, type DefinedSound } from "./define.js";
 import { KITS } from "./kits.js";
 import { getSoundConfig, isSoundEnabled, setSoundEnabled } from "./settings.js";
 import { MASTER, air, blip, buildEngine, drift, swish, voice, type Engine, type Light } from "./synth.js";
@@ -54,6 +55,9 @@ export const SOUND_NAMES = [
 
 export type SoundName = (typeof SOUND_NAMES)[number];
 
+/** Any sound that can be played: a built-in one, or one made with `defineSound`. */
+export type PlayableSound = SoundName | DefinedSound;
+
 export interface SoundOptions {
   /** Where it happened across the screen, from 0 at the left edge to 1 at the right. */
   x?: number;
@@ -67,6 +71,22 @@ export function isSoundName(value: string): value is SoundName {
   return (SOUND_NAMES as readonly string[]).includes(value);
 }
 
+/** Whether a sound by this name can be played: a built-in one, or one defined. */
+export function hasSound(name: string): name is PlayableSound {
+  return definedSounds.has(name) || isSoundName(name);
+}
+
+const unknown = new Set<string>();
+
+/** Whether `name` can be played; reported once if it can't, rather than breaking whatever played it. */
+function known(name: string): name is PlayableSound {
+  if (hasSound(name)) return true;
+  if (!unknown.has(name)) {
+    unknown.add(name);
+    console.warn(`woodnote: there is no sound called ${JSON.stringify(name)}. Define it with defineSound, or use one of SOUND_NAMES.`);
+  }
+  return false;
+}
 
 /* Instruments: the kit in use decides what each one sounds like */
 
@@ -432,16 +452,26 @@ const RECIPES: Record<SoundName, Recipe> = {
   },
 };
 
-function perform(e: Engine, name: SoundName, at: number, { x, step = 0 }: SoundOptions) {
-  const recipe = RECIPES[name];
+function perform(e: Engine, name: PlayableSound, at: number, { x, step = 0 }: SoundOptions) {
   const pan = x === undefined ? 0 : (Math.min(1, Math.max(0, x)) * 2 - 1) * 0.5;
-  recipe.play(e, voice(e, pan, recipe.room * e.kit.room.send), at, Math.max(0, Math.round(step)));
+  const place = Math.max(0, Math.round(step));
+  const own = definedSounds.get(name);
+  if (own) {
+    try {
+      own.play(toolsFor(e, voice(e, pan, own.room * e.kit.room.send), at, place));
+    } catch (error) {
+      console.error(`woodnote: the sound "${name}" couldn't play.`, error);
+    }
+    return;
+  }
+  const recipe = RECIPES[name as SoundName];
+  recipe.play(e, voice(e, pan, recipe.room * e.kit.room.send), at, place);
 }
 
 /* Playing */
 
 let engine: Engine | null = null;
-const lastPlayed = new Map<SoundName, number>();
+const lastPlayed = new Map<string, number>();
 
 const level = () => MASTER * getSoundConfig().volume;
 
@@ -493,8 +523,8 @@ export function prepareSound() {
  * has pressed something on the site, so on a first visit it can't be heard yet. Then it waits for the
  * visitor's first press and plays with it, if that comes within `waitMs`.
  */
-export function playOnArrival(name: SoundName, waitMs: number) {
-  if (!isSoundEnabled()) return;
+export function playOnArrival(name: PlayableSound, waitMs: number) {
+  if (!known(name) || !isSoundEnabled()) return;
   const e = liveEngine(false);
   if (!e) return;
   const ctx = e.ctx as AudioContext;
@@ -513,8 +543,8 @@ export function playOnArrival(name: SoundName, waitMs: number) {
   if (!hear()) ctx.addEventListener("statechange", hear);
 }
 
-export function playSound(name: SoundName, options: SoundOptions = {}) {
-  if (!isSoundEnabled() && !options.force) return;
+export function playSound(name: PlayableSound, options: SoundOptions = {}) {
+  if (!known(name) || (!isSoundEnabled() && !options.force)) return;
   const e = liveEngine();
   if (!e) return;
   const now = e.ctx.currentTime;
@@ -541,10 +571,11 @@ export function toggleSound(): boolean {
   return next;
 }
 
-/** Renders one sound offline, to check its level and length without a speaker. */
-export function renderSound(name: SoundName, options: SoundOptions = {}, seconds = 2.5) {
+/** Renders one sound offline, to check its level and length without a speaker. An unknown name renders silence. */
+export function renderSound(name: PlayableSound, options: SoundOptions = {}, seconds = 2.5) {
   const rate = 44100;
   const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
-  perform(buildEngine(ctx, KITS[getSoundConfig().kit], level()), name, 0.01, options);
+  const e = buildEngine(ctx, KITS[getSoundConfig().kit], level());
+  if (known(name)) perform(e, name, 0.01, options);
   return ctx.startRendering();
 }

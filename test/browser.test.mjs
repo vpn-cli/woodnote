@@ -90,37 +90,136 @@ test("switching kits keeps a page about as loud", () => {
   }
 });
 
-test("a key moves the notes that are played", async () => {
-  const [inD, inA] = await page.evaluate(async () => {
-    const { renderSound, configureSound } = window.woodnote;
-    // The pitch of one bar, by autocorrelation over 50–150 ms, once the strike's noise and overtone have gone.
-    const pitchOf = async () => {
-      const buffer = await renderSound("select", { step: 0, x: 0.5 }, 0.3);
-      const data = buffer.getChannelData(0);
-      const rate = buffer.sampleRate;
-      const start = Math.round(0.05 * rate);
-      const end = Math.round(0.15 * rate);
-      let best = 0;
-      let bestLag = 0;
-      for (let lag = Math.floor(rate / 900); lag <= Math.ceil(rate / 350); lag++) {
-        let sum = 0;
-        for (let i = start; i < end; i++) sum += data[i] * data[i + lag];
-        if (sum > best) {
-          best = sum;
-          bestLag = lag;
+/**
+ * The pitch of one bar in each key, by autocorrelation over 50–150 ms, once the strike's noise and
+ * overtone have gone. `name` must play a single mallet note between 350 and 900 Hz.
+ */
+const pitchesIn = (name, keys) =>
+  page.evaluate(
+    async ([name, keys]) => {
+      const { renderSound, configureSound } = window.woodnote;
+      const pitches = [];
+      for (const key of keys) {
+        configureSound({ key });
+        const buffer = await renderSound(name, { step: 0, x: 0.5 }, 0.3);
+        const data = buffer.getChannelData(0);
+        const rate = buffer.sampleRate;
+        const start = Math.round(0.05 * rate);
+        const end = Math.round(0.15 * rate);
+        let best = 0;
+        let bestLag = 0;
+        for (let lag = Math.floor(rate / 900); lag <= Math.ceil(rate / 350); lag++) {
+          let sum = 0;
+          for (let i = start; i < end; i++) sum += data[i] * data[i + lag];
+          if (sum > best) {
+            best = sum;
+            bestLag = lag;
+          }
         }
+        pitches.push(rate / bestLag);
       }
-      return rate / bestLag;
-    };
-    const inD = await pitchOf();
-    configureSound({ key: "A" });
-    const inA = await pitchOf();
-    configureSound({ key: "D" });
-    return [inD, inA];
-  });
+      configureSound({ key: "D" });
+      return pitches;
+    },
+    [name, keys]
+  );
+
+test("a key moves the notes that are played", async () => {
+  const [inD, inA] = await pitchesIn("select", ["D", "A"]);
   // select's first bar is the root an octave up: D5 (587.33 Hz) in D, A4 (440 Hz) in A.
   assert.ok(Math.abs(inD - 587.33) < 15, `D: ${inD} Hz`);
   assert.ok(Math.abs(inA - 440) < 15, `A: ${inA} Hz`);
+});
+
+test("a defined sound plays every instrument in every kit, heard, under full scale and unbroken", async () => {
+  const kits = await page.evaluate(async () => {
+    const { KIT_NAMES, defineSound, renderSound, configureSound } = window.woodnote;
+    const everything = defineSound("everything", {
+      room: 0.3,
+      play: ({ mallet, chime, marimba, bloom, glow, air, swish, blip, note, drift, step }) => {
+        air(2400 * drift(0.1));
+        blip(330, { glideTo: 190 });
+        swish(500, 3000, { pan: [-0.3, 0.3] });
+        mallet(note(5 + step), { at: 0.05 });
+        chime(note(10), { at: 0.1, ratio: 3.5, brightness: 1 });
+        marimba(note(3), { at: 0.15, linger: 0.5, pan: 0.2 });
+        glow([note(-5), note(-2)], { at: 0.2, from: 1400, to: 200 });
+        bloom(note(-10), { at: 0.2, length: 1.5 });
+      },
+    });
+    const out = {};
+    for (const kit of KIT_NAMES) {
+      configureSound({ kit });
+      const buffer = await renderSound(everything, { step: 2, x: 0.8 }, 3);
+      let peak = 0;
+      let broken = 0;
+      for (let c = 0; c < buffer.numberOfChannels; c++) {
+        for (const sample of buffer.getChannelData(c)) {
+          if (!Number.isFinite(sample)) broken++;
+          else peak = Math.max(peak, Math.abs(sample));
+        }
+      }
+      out[kit] = { peak, broken };
+    }
+    configureSound({ kit: "wood" });
+    return out;
+  });
+  for (const [kit, { peak, broken }] of Object.entries(kits)) {
+    assert.equal(broken, 0, `${kit} has broken samples`);
+    assert.ok(peak > 0.005, `${kit} is silent (peak ${peak})`);
+    assert.ok(peak < 1, `${kit} clips (peak ${peak})`);
+  }
+});
+
+test("a defined sound is in the key in use", async () => {
+  await page.evaluate(() =>
+    window.woodnote.defineSound("bar", { play: ({ mallet, note }) => mallet(note(5)) })
+  );
+  const [inD, inA] = await pitchesIn("bar", ["D", "A"]);
+  assert.ok(Math.abs(inD - 587.33) < 15, `D: ${inD} Hz`);
+  assert.ok(Math.abs(inA - 440) < 15, `A: ${inA} Hz`);
+});
+
+test("at places a part in time and level scales it", async () => {
+  const { before, after, full, half } = await page.evaluate(async () => {
+    const { defineSound, renderSound } = window.woodnote;
+    const peak = (data, from = 0, to = data.length) => {
+      let most = 0;
+      for (let i = from; i < to; i++) most = Math.max(most, Math.abs(data[i]));
+      return most;
+    };
+    // renderSound starts a sound 10 ms in, so a part at 0.5s starts at 0.51s.
+    const late = await renderSound(defineSound("late", { play: ({ chime, note }) => chime(note(10), { at: 0.5 }) }), {}, 1.2);
+    const data = late.getChannelData(0);
+    const rate = late.sampleRate;
+    const loud = await renderSound(defineSound("loud", { play: ({ chime, note }) => chime(note(10)) }));
+    const soft = await renderSound(defineSound("soft", { play: ({ chime, note }) => chime(note(10), { level: 0.5 }) }));
+    return {
+      before: peak(data, 0, Math.round(0.5 * rate)),
+      after: peak(data, Math.round(0.52 * rate)),
+      full: peak(loud.getChannelData(0)),
+      half: peak(soft.getChannelData(0)),
+    };
+  });
+  assert.ok(before < 1e-6, `heard before its time (${before})`);
+  assert.ok(after > 0.005, `not heard after its time (${after})`);
+  assert.ok(half / full > 0.45 && half / full < 0.55, `ratio ${half / full}`);
+});
+
+test("rendering a sound that doesn't exist warns and renders silence", async () => {
+  const { peak, said } = await page.evaluate(async () => {
+    const said = [];
+    const warn = console.warn;
+    console.warn = (...args) => said.push(args.join(" "));
+    try {
+      const buffer = await window.woodnote.renderSound("nowhere");
+      return { peak: buffer.getChannelData(0).reduce((most, s) => Math.max(most, Math.abs(s)), 0), said };
+    } finally {
+      console.warn = warn;
+    }
+  });
+  assert.equal(peak, 0);
+  assert.match(said[0], /no sound called "nowhere"/);
 });
 
 test("volume scales what is rendered", async () => {
@@ -158,6 +257,42 @@ test("changing kit while the engine is live rebuilds it and keeps playing", asyn
     return isSoundLive();
   });
   assert.equal(live, true);
+});
+
+test("a press on a control that names a defined sound plays it", async () => {
+  await page.evaluate(() => {
+    window.coins = 0;
+    window.woodnote.defineSound("coin", {
+      play: ({ chime, note }) => {
+        window.coins++;
+        chime(note(10));
+      },
+    });
+    document.body.insertAdjacentHTML("beforeend", "<button id='coin' data-sound='coin'>Collect</button>");
+  });
+  await page.click("#coin");
+  assert.equal(await page.evaluate(() => window.coins), 1);
+  await page.evaluate(() => document.getElementById("coin").remove());
+});
+
+test("a defined sound that fails is reported and breaks nothing", async () => {
+  const said = await page.evaluate(() => {
+    const { defineSound, playSound } = window.woodnote;
+    const said = [];
+    const error = console.error;
+    console.error = (...args) => said.push(args.map(String).join(" "));
+    try {
+      playSound(defineSound("broken", { play: () => { throw new Error("oops"); } }));
+      // A note's place where a frequency goes: 5 Hz, which no one could hear.
+      playSound(defineSound("too-low", { play: ({ mallet }) => mallet(5) }));
+    } finally {
+      console.error = error;
+    }
+    return said;
+  });
+  assert.equal(said.length, 2);
+  assert.match(said[0], /"broken" couldn't play\. Error: oops/);
+  assert.match(said[1], /mallet takes a frequency from 20 to 20000 Hz, such as note\(5\), not 5\./);
 });
 
 /** How many sound sources `action` starts on the live audio context. */
@@ -200,6 +335,25 @@ test("with hover on, a hover is heard once audio runs, and never starts it", asy
   const box = await hoverPage.locator("#press").boundingBox();
   assert.equal(await startedBy(hoverPage, () => hoverPage.mouse.move(box.x + 2, box.y + 2)), 0);
   await hoverPage.close();
+});
+
+test("defining a built-in name replaces that sound, in attachSounds too", async () => {
+  const own = await browser.newPage();
+  own.on("pageerror", (error) => errors.push(error.message));
+  await own.goto(`http://127.0.0.1:${server.address().port}/test/page.html`);
+  await own.waitForFunction(() => "woodnote" in window);
+  await own.evaluate(() => {
+    window.taps = 0;
+    window.woodnote.defineSound("tap", {
+      play: ({ air }) => {
+        window.taps++;
+        air(3000);
+      },
+    });
+  });
+  await own.click("#press");
+  assert.equal(await own.evaluate(() => window.taps), 1);
+  await own.close();
 });
 
 test("the page threw no errors", () => {

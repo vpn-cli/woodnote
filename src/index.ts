@@ -9,7 +9,22 @@ export {
   toggleSound,
   renderSound,
 } from "./sounds.js";
-export type { SoundName, SoundOptions } from "./sounds.js";
+export type { SoundName, SoundOptions, PlayableSound } from "./sounds.js";
+export { defineSound } from "./define.js";
+export type {
+  DefinedSound,
+  SoundRecipe,
+  SoundTools,
+  PartOptions,
+  MalletOptions,
+  ChimeOptions,
+  MarimbaOptions,
+  BloomOptions,
+  GlowOptions,
+  AirOptions,
+  SwishOptions,
+  BlipOptions,
+} from "./define.js";
 export {
   configureSound,
   getSoundConfig,

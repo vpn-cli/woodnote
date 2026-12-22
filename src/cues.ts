@@ -1,11 +1,11 @@
-import { isSoundName, type SoundName } from "./sounds.js";
+import { hasSound, type PlayableSound } from "./sounds.js";
 
 // Which sound a press makes, read from what the control already tells assistive technology:
 // a tab, a switch, something that opens. A control can name its own sound with data-sound, or
 // take care of its sound itself with data-sound="custom" (which also covers everything inside it).
 
 export interface Cue {
-  name: SoundName;
+  name: PlayableSound;
   step?: number;
 }
 
@@ -30,7 +30,7 @@ export function cueFor(el: Element): Cue | null {
   if (isSilenced(el) || el.matches(":disabled, [aria-disabled='true']")) return null;
 
   const named = el.getAttribute("data-sound");
-  if (named && isSoundName(named)) {
+  if (named && hasSound(named)) {
     return { name: named, step: Number(el.getAttribute("data-sound-step")) || 0 };
   }
 
