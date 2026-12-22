@@ -1,5 +1,5 @@
 // Whether sounds play, how loud they are, how they are tuned and where the visitor's choice is
-// remembered. Sounds are on until the visitor turns them off.
+// remembered. Sounds are on until the visitor turns them off, unless the page starts them off.
 
 /** The instruments a kit plays its sounds on. */
 export const KIT_NAMES = ["wood", "glass", "felt", "chip"] as const;
@@ -42,6 +42,11 @@ export interface SoundConfig {
   key?: KeyName;
   /** `"major"` (default), `"minor"` or `"suspended"`, all pentatonic. */
   scale?: ScaleName;
+  /**
+   * Whether sounds are on for a visitor who hasn't turned them on or off yet. Default `true`. With
+   * `false`, nothing plays until the visitor turns sounds on, and a choice they made before is kept.
+   */
+  defaultOn?: boolean;
 }
 
 let storageKey: string | null = "woodnote";
@@ -49,15 +54,31 @@ let volume = 1;
 let kit: KitName = "wood";
 let key: KeyName = "D";
 let scale: ScaleName = "major";
-// Read from storage the first time it is needed, so a sound played before any setup still
-// respects the visitor's choice.
-let enabled: boolean | null = null;
+let defaultOn = true;
+// The visitor's choice: true or false once they have made one, null while they haven't, and undefined
+// until storage has been read. It is read the first time it is needed, so a sound played before any
+// setup still respects it.
+let choice: boolean | null | undefined;
 const listeners = new Set<(on: boolean) => void>();
 
 function stored(): boolean | null {
   if (storageKey === null) return null;
   const value = localStorage.getItem(storageKey);
   return value === null ? null : value !== "off";
+}
+
+/** The visitor's choice, or null if they haven't made one, or storage can't say. */
+function readChoice(): boolean | null {
+  if (choice === undefined) {
+    if (typeof window === "undefined") return null;
+    try {
+      choice = stored();
+    } catch {
+      // Storage can be blocked (a sandboxed frame, strict privacy settings): there is no choice to read.
+      choice = null;
+    }
+  }
+  return choice;
 }
 
 function announce(on: boolean) {
@@ -87,36 +108,36 @@ export function configureSound(config: SoundConfig) {
   if (config.kit !== undefined) kit = pick("kit", config.kit, KIT_NAMES, kit);
   if (config.key !== undefined) key = pick("key", config.key, KEY_NAMES, key);
   if (config.scale !== undefined) scale = pick("scale", config.scale, SCALE_NAMES, scale);
-  if (config.storageKey !== undefined && config.storageKey !== storageKey) {
-    const before = enabled === null ? null : isSoundEnabled();
-    storageKey = config.storageKey;
-    enabled = null;
-    if (before !== null && before !== isSoundEnabled()) announce(!before);
+  const newKey = config.storageKey !== undefined && config.storageKey !== storageKey;
+  const newDefault = config.defaultOn !== undefined && config.defaultOn !== defaultOn;
+  if (newKey || newDefault) {
+    const before = isSoundEnabled();
+    if (newDefault) {
+      if (typeof config.defaultOn === "boolean") defaultOn = config.defaultOn;
+      else console.warn(`woodnote: defaultOn is true or false, not ${JSON.stringify(config.defaultOn)}; keeping ${defaultOn}.`);
+    }
+    if (newKey) {
+      storageKey = config.storageKey!;
+      choice = undefined;
+    }
+    if (isSoundEnabled() !== before) announce(!before);
   }
 }
 
 /** The settings in use now. */
 export function getSoundConfig(): Required<SoundConfig> {
-  return { storageKey, volume, kit, key, scale };
+  return { storageKey, volume, kit, key, scale, defaultOn };
 }
 
+/** Whether sounds are on: the visitor's choice, or `defaultOn` until they make one. */
 export function isSoundEnabled(): boolean {
-  if (enabled === null) {
-    if (typeof window === "undefined") return true;
-    try {
-      enabled = stored() ?? true;
-    } catch {
-      // Storage can be blocked (a sandboxed frame, strict privacy settings): sounds stay on.
-      return true;
-    }
-  }
-  return enabled;
+  return readChoice() ?? defaultOn;
 }
 
 /** Turns sounds on or off and remembers the choice. Plays nothing: see `toggleSound` for that. */
 export function setSoundEnabled(on: boolean) {
   const changed = isSoundEnabled() !== on;
-  enabled = on;
+  choice = on;
   if (storageKey !== null) {
     try {
       localStorage.setItem(storageKey, on ? "on" : "off");

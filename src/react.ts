@@ -13,7 +13,9 @@ import {
   type SVGProps,
 } from "react";
 import { attachSounds, type AttachOptions } from "./attach.js";
-import { isSoundEnabled, onSoundChange } from "./settings.js";
+import { getSoundConfig, isSoundEnabled, onSoundChange } from "./settings.js";
+
+const serverSnapshot = () => getSoundConfig().defaultOn;
 import { toggleSound } from "./sounds.js";
 
 /**
@@ -31,8 +33,8 @@ export function useSoundCues(ref?: RefObject<Element | null> | null, { hover = f
 
 /** Whether sounds are on, and a function that turns them on or off with a sound. */
 export function useSoundEnabled(): [on: boolean, toggle: () => boolean] {
-  // The server can't know the visitor's choice, so it renders sounds as on, their default.
-  const on = useSyncExternalStore(onSoundChange, isSoundEnabled, () => true);
+  // The server can't know the visitor's choice, so it renders the default, and hydration starts from it.
+  const on = useSyncExternalStore(onSoundChange, isSoundEnabled, serverSnapshot);
   return [on, toggleSound];
 }
 

@@ -27,7 +27,7 @@ bindSoundToggle(document.querySelector("#sound"));
 form.addEventListener("submit", () => playSound("success"));
 ```
 
-Sounds are on until the visitor turns them off, and that choice is remembered in `localStorage`. Browsers usually allow sound only after the first press on a page, so nothing plays before that. A sound asked for before then is dropped rather than played late with that press; for one that should wait, such as a sound for the page arriving, use [`playOnArrival`](#api).
+Sounds are on until the visitor turns them off, and that choice is remembered in `localStorage`. To start with them off, so only a visitor who turns them on hears anything, call `configureSound({ defaultOn: false })`; a choice the visitor has already made is kept either way. Browsers usually allow sound only after the first press on a page, so nothing plays before that. A sound asked for before then is dropped rather than played late with that press; for one that should wait, such as a sound for the page arriving, use [`playOnArrival`](#api).
 
 ### React
 
@@ -59,7 +59,7 @@ function App() {
 
 `useSoundCues()` listens to the whole page while the component is mounted. Pass a ref to listen only inside one element: `useSoundCues(ref)`. A second argument takes the same options as `attachSounds`: `useSoundCues(null, { hover: true })`.
 
-In Next.js and other React Server Components setups, `<SoundToggle />` can go straight into a server component, such as your root layout. The hooks, like any hooks, need a client component (one marked `"use client"`), such as a provider in that layout. On the server, playing and listening do nothing, and `useSoundEnabled` renders sounds as on.
+In Next.js and other React Server Components setups, `<SoundToggle />` can go straight into a server component, such as your root layout. The hooks, like any hooks, need a client component (one marked `"use client"`), such as a provider in that layout. On the server, playing and listening do nothing, and `useSoundEnabled` renders sounds as on, or as off with `defaultOn: false`. For that, call `configureSound` in a module the server loads too, such as the top of that provider's file.
 
 ## How presses are heard
 
@@ -257,8 +257,8 @@ import {
   isSoundEnabled, // () => boolean
   setSoundEnabled, // (on: boolean) => void
   onSoundChange, // (listener: (on: boolean) => void) => () => void
-  configureSound, // ({ storageKey?, volume?, kit?, key?, scale? }) => void
-  getSoundConfig, // () => { storageKey, volume, kit, key, scale }
+  configureSound, // ({ storageKey?, volume?, kit?, key?, scale?, defaultOn? }) => void
+  getSoundConfig, // () => { storageKey, volume, kit, key, scale, defaultOn }
   primeSound, // (force?: boolean) => void
   prepareSound, // () => void
   playOnArrival, // (name, waitMs) => void
@@ -282,7 +282,7 @@ import {
 - **`toggleSound()`** turns sounds on or off, remembers the choice and returns it. It plays `sound-on`, or stops whatever is playing and plays `sound-off`.
 - **`setSoundEnabled(on)`** does the same without a sound of its own. Turning sounds off stops whatever is playing, over 30 ms.
 - **`onSoundChange(listener)`** calls `listener` whenever sounds are turned on or off.
-- **`configureSound({ storageKey, volume, kit, key, scale })`** sets the `localStorage` key for the visitor's choice (default `"woodnote"`, or `null` to remember nothing), the overall volume from 0 to 1 (sounds already playing follow it), and the [kit, key and scale](#kits-keys-and-scales). Fields you leave out keep their current value.
+- **`configureSound({ storageKey, volume, kit, key, scale, defaultOn })`** sets the `localStorage` key for the visitor's choice (default `"woodnote"`, or `null` to remember nothing), the overall volume from 0 to 1 (sounds already playing follow it), the [kit, key and scale](#kits-keys-and-scales), and whether sounds are on for a visitor who hasn't chosen yet (`defaultOn`, default `true`). Fields you leave out keep their current value.
 - **`getSoundConfig()`** returns the settings in use.
 - **`primeSound()`** wakes audio from inside a gesture. `attachSounds` does this for you.
 - **`prepareSound()`** builds the audio engine ahead of a sound that has to be on time, at a moment when nothing else is happening.

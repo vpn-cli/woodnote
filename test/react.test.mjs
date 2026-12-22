@@ -5,7 +5,7 @@ import { createElement as h, act, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { SoundToggle, useSoundEnabled, useSoundCues } from "../dist/react.js";
-import { cueFor, setSoundEnabled } from "../dist/index.js";
+import { configureSound, cueFor, setSoundEnabled } from "../dist/index.js";
 
 function Toggle() {
   const ref = useRef(null);
@@ -119,4 +119,14 @@ test("on the server, SoundToggle renders as on", () => {
   const html = renderToString(h(SoundToggle));
   assert.match(html, /role="switch"/);
   assert.match(html, /aria-checked="true"/);
+});
+
+test("with defaultOn false, the server renders sounds as off", () => {
+  configureSound({ defaultOn: false });
+  try {
+    assert.match(renderToString(h(Toggle)), /Sound off/);
+    assert.match(renderToString(h(SoundToggle)), /aria-checked="false"/);
+  } finally {
+    configureSound({ defaultOn: true });
+  }
 });
