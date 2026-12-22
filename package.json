@@ -1,0 +1,64 @@
+{
+  "name": "woodnote",
+  "version": "0.1.0",
+  "description": "Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. No audio files to load.",
+  "keywords": [
+    "sound",
+    "ui-sounds",
+    "web-audio",
+    "interface",
+    "feedback",
+    "click-sound",
+    "marimba",
+    "react"
+  ],
+  "license": "MIT",
+  "author": "Vipin Kaushik",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vpn-cli/woodnote.git"
+  },
+  "homepage": "https://github.com/vpn-cli/woodnote#readme",
+  "bugs": "https://github.com/vpn-cli/woodnote/issues",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
+    "demo": "npm run build && node scripts/serve.mjs",
+    "prepublishOnly": "npm run typecheck && npm test"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "jsdom": "^31.3.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2"
+  }
+}
