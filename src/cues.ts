@@ -45,10 +45,13 @@ function isQuiet(el: Element) {
   return isSilenced(el) || el.matches(":disabled, [aria-disabled='true']");
 }
 
-/** The sound `el` names with data-sound, if it names one. */
-function namedCue(el: Element): Cue | null {
+/** Whether a name can be played: by default, in every woodnote. */
+type Has = (name: string) => name is PlayableSound;
+
+/** The sound `el` names with data-sound, if it names one that `has` knows. */
+function namedCue(el: Element, has: Has): Cue | null {
   const named = el.getAttribute("data-sound");
-  return named && hasSound(named) ? { name: named, step: Number(el.getAttribute("data-sound-step")) || 0 } : null;
+  return named && has(named) ? { name: named, step: Number(el.getAttribute("data-sound-step")) || 0 } : null;
 }
 
 /** A tab, radio or option being chosen: `select`, on the note of its place among the others. */
@@ -59,15 +62,19 @@ function choosing(el: Element): Cue {
 }
 
 /** The sound for a tab, radio or option that has just been chosen without a press, by arrow key. */
-export function choiceCue(el: Element): Cue | null {
+export function choiceCue(el: Element, has: Has = hasSound): Cue | null {
   if (isQuiet(el)) return null;
-  return namedCue(el) ?? choosing(el);
+  return namedCue(el, has) ?? choosing(el);
 }
 
-export function cueFor(el: Element): Cue | null {
+/**
+ * The sound a press on `el` makes, or null for none. `has` says which names `data-sound` may use: by
+ * default, the sounds every woodnote has.
+ */
+export function cueFor(el: Element, has: Has = hasSound): Cue | null {
   if (isQuiet(el)) return null;
 
-  const named = namedCue(el);
+  const named = namedCue(el, has);
   if (named) return named;
 
   if (el.tagName === "SUMMARY") {

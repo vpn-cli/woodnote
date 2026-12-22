@@ -48,6 +48,8 @@ export interface Engine {
   dry: AudioNode;
   room: AudioNode;
   noise: AudioBuffer;
+  /** The sources still to play or playing, on a live engine, so stopping it can cut them short. */
+  sources: Set<AudioScheduledSourceNode> | null;
 }
 
 export interface Light {
@@ -148,7 +150,8 @@ function madeOnce(ctx: BaseAudioContext, key: string, make: () => AudioBuffer) {
   return buffer;
 }
 
-export function buildEngine(ctx: BaseAudioContext, kit: Kit, level: number): Engine {
+/** `live` is for an engine that plays to the speakers, which a stop can cut short; a render's isn't. */
+export function buildEngine(ctx: BaseAudioContext, kit: Kit, level: number, live = false): Engine {
   // A limiter, so a burst of quick presses never gets loud. Its automatic make-up gain is
   // taken back by the master level.
   const limiter = ctx.createDynamicsCompressor();
@@ -182,7 +185,48 @@ export function buildEngine(ctx: BaseAudioContext, kit: Kit, level: number): Eng
   room.connect(reverb).connect(darken).connect(limiter);
 
   const noise = madeOnce(ctx, `noise ${kit.noise}`, () => (kit.noise === "crushed" ? crushedNoise(ctx) : whiteNoise(ctx)));
-  return { ctx, kit, master, dry, room, noise };
+  return { ctx, kit, master, dry, room, noise, sources: live ? new Set() : null };
+}
+
+/** Keeps `source` on a live engine until it ends. */
+function track<T extends AudioScheduledSourceNode>(e: Engine, source: T): T {
+  const sources = e.sources;
+  if (sources) {
+    sources.add(source);
+    source.addEventListener("ended", () => sources.delete(source));
+  }
+  return source;
+}
+
+/** An oscillator for `e`, which stopping `e` cuts short. */
+export const oscillator = (e: Engine) => track(e, e.ctx.createOscillator());
+
+/** A player of `e`'s noise, which stopping `e` cuts short. */
+function noiseSource(e: Engine) {
+  const source = track(e, e.ctx.createBufferSource());
+  source.buffer = e.noise;
+  return source;
+}
+
+/**
+ * Fades out everything `e` is playing over `fade` seconds and lets it go: quick, but not a click. Notes
+ * it has scheduled for later never start.
+ */
+export function retire(e: Engine, fade = 0.03) {
+  const now = e.ctx.currentTime;
+  const gain = e.master.gain;
+  gain.cancelScheduledValues(now);
+  gain.setValueAtTime(gain.value, now);
+  gain.linearRampToValueAtTime(0, now + fade);
+  for (const source of e.sources ?? []) {
+    try {
+      source.stop(now + fade);
+    } catch {
+      // Already stopped, in a browser that doesn't take a second stop.
+    }
+  }
+  e.sources?.clear();
+  setTimeout(() => e.master.disconnect(), fade * 1000 + 50);
 }
 
 /** One sound's way out: placed left or right, with some of it sent to the room. */
@@ -253,7 +297,7 @@ export function partial(
   decay: number,
   { type = "sine", attack = 0.003, glideTo }: PartialShape = {}
 ) {
-  const osc = e.ctx.createOscillator();
+  const osc = oscillator(e);
   osc.type = type;
   osc.frequency.setValueAtTime(freq, at);
   if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, at + decay);
@@ -287,8 +331,7 @@ export function air(
   length: number,
   level: number
 ) {
-  const source = e.ctx.createBufferSource();
-  source.buffer = e.noise;
+  const source = noiseSource(e);
   const filter = e.ctx.createBiquadFilter();
   filter.type = "bandpass";
   filter.frequency.value = freq;
@@ -312,8 +355,7 @@ export interface Sweep {
 
 /** Air moving past: noise through a band-pass that sweeps while it swells and falls away. */
 export function swish(e: Engine, out: AudioNode, at: number, { from, to, length, level, q = 0.8, peak = 0.5, pan }: Sweep) {
-  const source = e.ctx.createBufferSource();
-  source.buffer = e.noise;
+  const source = noiseSource(e);
   source.loop = true;
   const filter = e.ctx.createBiquadFilter();
   filter.type = "bandpass";
@@ -348,9 +390,9 @@ export function fm(
   ratio: number,
   brightness: number
 ) {
-  const carrier = e.ctx.createOscillator();
+  const carrier = oscillator(e);
   carrier.frequency.value = freq;
-  const modulator = e.ctx.createOscillator();
+  const modulator = oscillator(e);
   modulator.frequency.value = freq * ratio;
   const depth = e.ctx.createGain();
   depth.gain.setValueAtTime(freq * brightness, at);
@@ -387,7 +429,7 @@ export function chord(
   filter.connect(amp).connect(out);
   for (const freq of freqs) {
     for (const cents of [-7, 7]) {
-      const osc = e.ctx.createOscillator();
+      const osc = oscillator(e);
       osc.type = type;
       osc.frequency.value = freq;
       osc.detune.value = cents;
@@ -414,7 +456,7 @@ export function bass(
 ) {
   const real = new Float32Array([0, 0, 0, 0, 0]);
   const imag = new Float32Array([0, ...harmonics, 0]);
-  const body = e.ctx.createOscillator();
+  const body = oscillator(e);
   body.setPeriodicWave(e.ctx.createPeriodicWave(real, imag));
   body.frequency.setValueAtTime(freq * 1.03, at);
   body.frequency.exponentialRampToValueAtTime(freq, at + 0.2);
@@ -428,7 +470,7 @@ export function bass(
   envelope(amp.gain, at, level, 0.05, length);
   body.connect(warmth).connect(amp).connect(out);
 
-  const sub = e.ctx.createOscillator();
+  const sub = oscillator(e);
   sub.frequency.value = freq / 2;
   const subAmp = e.ctx.createGain();
   subAmp.gain.value = 0;

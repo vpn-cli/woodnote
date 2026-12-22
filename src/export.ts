@@ -1,7 +1,9 @@
 // Sounds as audio files, for what can't run Web Audio: apps, games, video. Rendered the way a page
 // plays them, trimmed to where they fall silent, and written as WAV, which every platform reads.
-import { hasSound, renderAt, seedOf, type PlayableSound } from "./sounds.js";
+import { main } from "./main.js";
+import { seedOf, type PlayableSound } from "./sounds.js";
 import { random, seeded } from "./synth.js";
+import { insideOf, type Woodnote } from "./woodnote.js";
 
 /** The sounds whose note follows `step`, with how many different notes each has. */
 export const STEPS: Readonly<Record<string, number>> = { select: 7, slide: 11, "page-in": 5 };
@@ -28,6 +30,8 @@ export interface ExportOptions extends WavOptions {
    * each time. Without one, each export is a little different, as each press on a page is.
    */
   seed?: number;
+  /** The woodnote whose kit, key, scale and sounds to use, from createWoodnote. Default: the page's own. */
+  woodnote?: Woodnote;
 }
 
 /** How far under its peak a sound has fallen when its file ends: 60 dB. */
@@ -41,8 +45,15 @@ const LONGEST = 30;
  * Renders a sound for a file: from its first sample to where it has fallen 60 dB under its peak.
  * A sound still ringing at the end is rendered again for twice as long.
  */
-export async function renderForFile(name: PlayableSound, step: number, rate: number, seed?: number): Promise<AudioData> {
-  if (!hasSound(name)) throw new Error(`woodnote: there is no sound called ${JSON.stringify(name)}.`);
+export async function renderForFile(
+  name: PlayableSound,
+  step: number,
+  rate: number,
+  seed?: number,
+  woodnote: Woodnote = main
+): Promise<AudioData> {
+  if (!woodnote.hasSound(name)) throw new Error(`woodnote: there is no sound called ${JSON.stringify(name)}.`);
+  const { renderAt } = insideOf(woodnote);
   for (let seconds = 3; ; seconds *= 2) {
     const buffer = await renderAt(name, { step, seed }, Math.min(seconds, LONGEST), rate, 0);
     const channels = [buffer.getChannelData(0), buffer.getChannelData(1)];
@@ -129,7 +140,10 @@ function encode(audio: AudioData, { bitDepth = 16, gain = 1 }: WavOptions): Uint
  * Renders a sound as a WAV file, in the kit, key and scale in use: as loud as a page plays it, from its
  * first sample to where it falls silent. Works in a browser, or in Node with a Web Audio implementation.
  */
-export async function exportSound(name: PlayableSound, { step = 0, sampleRate = 48000, seed, ...wav }: ExportOptions = {}) {
+export async function exportSound(
+  name: PlayableSound,
+  { step = 0, sampleRate = 48000, seed, woodnote = main, ...wav }: ExportOptions = {}
+) {
   const fixed = seedOf(seed);
-  return encodeWav(await renderForFile(name, step, sampleRate, fixed), { ...wav, seed: fixed });
+  return encodeWav(await renderForFile(name, step, sampleRate, fixed, woodnote), { ...wav, seed: fixed });
 }

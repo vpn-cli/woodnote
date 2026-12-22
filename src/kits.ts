@@ -8,6 +8,7 @@ import {
   drift,
   envelope,
   fm,
+  oscillator,
   partial,
   placed,
   tone,
@@ -44,7 +45,7 @@ function woodMarimba(e: Engine, out: AudioNode, at: number, freq: number, level:
   const ring = ringFor(f, 4) * linger; // D5 rings for 4s, D3 for 5.7s
   const side = placed(e, out, pan ?? sideOf(f));
 
-  const bar = e.ctx.createOscillator();
+  const bar = oscillator(e);
   bar.frequency.value = f;
   const strike = e.ctx.createGain();
   strike.gain.value = 0;
@@ -99,7 +100,7 @@ function vibraphone(e: Engine, out: AudioNode, at: number, freq: number, level: 
   const side = placed(e, out, pan ?? sideOf(f));
   const end = at + ring * 1.25 + 0.05;
 
-  const bar = e.ctx.createOscillator();
+  const bar = oscillator(e);
   bar.frequency.value = f;
   const amp = e.ctx.createGain();
   amp.gain.value = 0;
@@ -107,7 +108,7 @@ function vibraphone(e: Engine, out: AudioNode, at: number, freq: number, level: 
   // The tremolo sits after the envelope, so it only ever shapes the note, never adds to silence.
   const tremolo = e.ctx.createGain();
   tremolo.gain.value = 0.8;
-  const motor = e.ctx.createOscillator();
+  const motor = oscillator(e);
   motor.frequency.value = 5.2;
   const depth = e.ctx.createGain();
   depth.gain.value = 0.2;

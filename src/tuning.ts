@@ -1,6 +1,6 @@
 // Every tuned sound asks for a note by its place in the scale, so changing the key or the scale
 // moves all of them together and they keep agreeing.
-import { getSoundConfig, type KeyName, type ScaleName } from "./settings.js";
+import type { KeyName, ScaleName } from "./settings.js";
 
 const D4 = 293.66;
 
@@ -41,6 +41,26 @@ const OFF_KEY: Record<ScaleName, readonly [number, number]> = {
   suspended: [3, 1],
 };
 
+export interface Tuning {
+  key: KeyName;
+  scale: ScaleName;
+}
+
+// The key and scale of the sound being laid out. A sound is laid out all at once, inside `inTuning`,
+// so each woodnote's sounds are in its own key.
+let tuning: Tuning = { key: "D", scale: "major" };
+
+/** Runs `make` with every note in `key` and `scale`. */
+export function inTuning<T>(next: Tuning, make: () => T): T {
+  const before = tuning;
+  tuning = next;
+  try {
+    return make();
+  } finally {
+    tuning = before;
+  }
+}
+
 /**
  * How far the key's root sits from D, in semitones, from -6 to 5: every key stays within half an
  * octave of the register the sounds were written in.
@@ -52,12 +72,12 @@ export function keyOffset(key: KeyName) {
 
 /** The root of the key, near D4. */
 export function root() {
-  return D4 * Math.pow(2, keyOffset(getSoundConfig().key) / 12);
+  return D4 * Math.pow(2, keyOffset(tuning.key) / 12);
 }
 
 /** The nth note of the scale counted from the root: 5 is an octave up, -5 an octave down. */
 export function note(n: number) {
-  const degrees = SCALES[getSoundConfig().scale];
+  const degrees = SCALES[tuning.scale];
   const octave = Math.floor(n / 5);
   const degree = ((n % 5) + 5) % 5;
   return root() * Math.pow(2, octave + degrees[degree] / 12);
@@ -65,7 +85,7 @@ export function note(n: number) {
 
 /** The first or second of the two notes `error` plays, outside the scale. */
 export function offKey(which: 0 | 1) {
-  return root() * Math.pow(2, OFF_KEY[getSoundConfig().scale][which] / 12);
+  return root() * Math.pow(2, OFF_KEY[tuning.scale][which] / 12);
 }
 
 /** Low notes sit to the left and high ones to the right, as if heard from the player's side. */

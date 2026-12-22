@@ -3,7 +3,11 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { cp, rm } from "node:fs/promises";
 import { serve } from "../scripts/serve.mjs";
+
+/** A second copy of the built package, as a bundle with two versions of woodnote would have. */
+const COPY = new URL("./copy-dist/", import.meta.url);
 
 let server;
 let browser;
@@ -11,6 +15,7 @@ let page;
 const errors = [];
 
 before(async () => {
+  await cp(new URL("../dist/", import.meta.url), COPY, { recursive: true });
   server = await serve(0);
   browser = await chromium.launch({
     channel: "chrome",
@@ -27,6 +32,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   server?.close();
+  await rm(COPY, { recursive: true, force: true });
 });
 
 /** Renders every sound in every kit; per sound: peak, loudness in dBFS, and non-finite samples. */
@@ -659,7 +665,7 @@ test("turning sound off in one tab stops a sound playing in another", async () =
 test("audio rests after a while with nothing to play, and the next sound wakes it", async () => {
   const listening = await listeningPage();
   const seen = await listening.evaluate(async () => {
-    const { setRestDelay } = await import("/dist/sounds.js");
+    const { setRestDelay } = await import("/dist/page.js");
     setRestDelay(300);
     const { playSound, isSoundLive } = window.woodnote;
     playSound("tap");
@@ -798,6 +804,163 @@ test("before the visitor's first press audio isn't asked to start, and a sound g
   const second = await startedBy(held, press);
   assert.ok(first > second, `the waiting sound didn't play with the first press (${first} sources, then ${second})`);
   await held.close();
+});
+
+/** A fresh test page with a widget, `#widget`, holding a button, `#inside`. */
+async function pageWithWidget() {
+  const fresh = await browser.newPage();
+  fresh.on("pageerror", (error) => errors.push(error.message));
+  await fresh.addInitScript(() => {
+    window.contexts = 0;
+    const Real = window.AudioContext;
+    window.AudioContext = class extends Real {
+      constructor(options) {
+        super(options);
+        window.contexts++;
+      }
+    };
+  });
+  await fresh.goto(`http://127.0.0.1:${server.address().port}/test/page.html`);
+  await fresh.waitForFunction(() => "woodnote" in window);
+  await fresh.evaluate(() =>
+    document.body.insertAdjacentHTML("beforeend", '<div id="widget"><button id="inside">Inside</button></div>')
+  );
+  return fresh;
+}
+
+test("a press is heard once, by the woodnote attached nearest to it", async () => {
+  const fresh = await pageWithWidget();
+  await fresh.evaluate(() => {
+    const { createWoodnote, attachSounds, defineSound } = window.woodnote;
+    window.heard = [];
+    defineSound("tap", { play: ({ air }) => (window.heard.push("page"), air(3000)) });
+    const widget = createWoodnote({ kit: "glass", storageKey: null });
+    widget.defineSound("tap", { play: ({ air }) => (window.heard.push("widget"), air(3000)) });
+    window.detach = attachSounds(document.querySelector("#widget"), { woodnote: widget });
+  });
+  await fresh.click("#inside");
+  await fresh.click("#press");
+  const first = await fresh.evaluate(() => window.heard.splice(0));
+  // Once the widget lets go, the page hears presses inside it again.
+  await fresh.evaluate(() => window.detach());
+  await fresh.waitForTimeout(60);
+  await fresh.click("#inside");
+  const second = await fresh.evaluate(() => window.heard.splice(0));
+  await fresh.close();
+  assert.deepEqual(first, ["widget", "page"]);
+  assert.deepEqual(second, ["page"]);
+});
+
+test("two copies of woodnote on a page share one audio context and hear a press once", async () => {
+  const fresh = await pageWithWidget();
+  const seen = await fresh.evaluate(async () => {
+    const other = await import("/test/copy-dist/index.js");
+    if (other.playSound === window.woodnote.playSound) throw new Error("not a second copy");
+    // The page's copy listens to the whole page; the other copy, to the widget.
+    other.configureSound({ storageKey: null });
+    other.attachSounds(document.querySelector("#widget"));
+    other.playSound("tap", { force: true });
+    window.woodnote.playSound("tap", { force: true });
+    return { contexts: window.contexts };
+  });
+  const once = await startedBy(fresh, () => fresh.click("#inside"));
+  const alone = await startedBy(fresh, () => fresh.evaluate(() => window.woodnote.playSound("tap")));
+  await fresh.close();
+  assert.equal(seen.contexts, 1, "each copy made its own audio context");
+  assert.ok(alone > 0, "a tap started nothing");
+  assert.equal(once, alone, `a press inside the widget started ${once} sources, one tap starts ${alone}`);
+});
+
+test("a woodnote renders in its own kit and key, and exports with them", async () => {
+  const gaps = await fresh_render();
+  assert.ok(gaps.same < 1e-4, `the same settings rendered differently (${gaps.same})`);
+  assert.ok(gaps.otherKey > 0.001, "another key rendered the same");
+  assert.ok(gaps.otherKit > 0.001, "another kit rendered the same");
+  assert.ok(gaps.exported, "exportSound didn't use the woodnote given");
+});
+
+/** Renders "select" with one seed in the page's woodnote and in others of its own. */
+function fresh_render() {
+  return page.evaluate(async () => {
+    const { createWoodnote, renderSound, exportSound } = window.woodnote;
+    const samples = async (woodnote) =>
+      (await (woodnote ? woodnote.renderSound : renderSound)("select", { seed: 7 }, 0.5)).getChannelData(0);
+    const most = (a, b) => a.reduce((worst, sample, i) => Math.max(worst, Math.abs(sample - b[i])), 0);
+    const mine = await samples();
+    const same = await samples(createWoodnote({ storageKey: null }));
+    const otherKey = await samples(createWoodnote({ storageKey: null, key: "A" }));
+    const otherKit = await samples(createWoodnote({ storageKey: null, kit: "chip" }));
+    const chip = createWoodnote({ storageKey: null, kit: "chip" });
+    const [a, b] = await Promise.all([
+      exportSound("select", { seed: 7, bitDepth: 32 }),
+      exportSound("select", { seed: 7, bitDepth: 32, woodnote: chip }),
+    ]);
+    return {
+      same: most(mine, same),
+      otherKey: most(mine, otherKey),
+      otherKit: most(mine, otherKit),
+      exported: a.length !== b.length || a.some((byte, i) => byte !== b[i]),
+    };
+  });
+}
+
+test("stopSounds ends every source, even notes scheduled for later", async () => {
+  const listening = await listeningPage();
+  const left = await listening.evaluate(async () => {
+    const live = [];
+    for (const Node of [OscillatorNode, AudioBufferSourceNode]) {
+      const start = Node.prototype.start;
+      Node.prototype.start = function (...args) {
+        if (!(this.context instanceof OfflineAudioContext)) {
+          live.push(this);
+          this.addEventListener("ended", () => live.splice(live.indexOf(this), 1));
+        }
+        return start.apply(this, args);
+      };
+    }
+    window.woodnote.playSound("landing");
+    await wait(400);
+    const playing = live.length;
+    window.woodnote.stopSounds();
+    await wait(300);
+    return { playing, after: live.length };
+  });
+  await listening.close();
+  assert.ok(left.playing > 10, `landing started only ${left.playing} sources`);
+  assert.equal(left.after, 0, `${left.after} sources were still running after stopSounds`);
+});
+
+test("only key sounds get the shorter repeat window, not any name that starts with key", async () => {
+  const counts = await page.evaluate(async () => {
+    const { playSound, defineSound } = window.woodnote;
+    defineSound("keynote", { play: ({ mallet, note }) => mallet(note(5)) });
+    const realNow = performance.now.bind(performance);
+    let now = realNow() + 10_000;
+    performance.now = () => now;
+    const twice = async (name) => {
+      window.started = 0;
+      playSound(name, { force: true });
+      now += 20;
+      playSound(name, { force: true });
+      now += 1000;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return window.started;
+    };
+    const once = async (name) => {
+      window.started = 0;
+      playSound(name, { force: true });
+      now += 1000;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return window.started;
+    };
+    try {
+      return { key: [await once("key"), await twice("key")], keynote: [await once("keynote"), await twice("keynote")] };
+    } finally {
+      performance.now = realNow;
+    }
+  });
+  assert.equal(counts.key[1], counts.key[0] * 2, "a second key 20 ms after the first was dropped");
+  assert.equal(counts.keynote[1], counts.keynote[0], "keynote 20 ms after itself was played twice");
 });
 
 test("the page threw no errors", () => {

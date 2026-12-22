@@ -1,5 +1,7 @@
 import { CHOICES, PRESSABLE, choiceCue, chosenIn, cueFor, isHeardOnChange, isSilenced, radioStep, slideStep, type Cue } from "./cues.js";
-import { isSoundUnlocked, playSound, prepareSound } from "./sounds.js";
+import { main } from "./main.js";
+import { claim, hears, isSoundUnlocked } from "./page.js";
+import type { Woodnote } from "./woodnote.js";
 
 /** The keys that move the choice in a tab list, radio group or list box. */
 const MOVES = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
@@ -17,6 +19,8 @@ export interface AttachOptions {
    * browser won't start audio for a hover.
    */
   hover?: boolean;
+  /** The woodnote that plays the sounds, from createWoodnote. Default: the page's own. */
+  woodnote?: Woodnote;
 }
 
 /**
@@ -24,10 +28,17 @@ export interface AttachOptions {
  * press, from the side of the screen it happened on. A touch is heard when it turns out to be a tap,
  * so scrolling makes no sound. Radio buttons and checkboxes are heard when they change, and sliders as
  * they move. Returns a function that removes the listeners.
+ *
+ * Where several are attached around a press, on the document and on an element inside it, only the one
+ * nearest the press plays, so each press is heard once.
  */
-export function attachSounds(root?: Document | Element | null, { hover = false }: AttachOptions = {}): () => void {
+export function attachSounds(root?: Document | Element | null, { hover = false, woodnote = main }: AttachOptions = {}): () => void {
   const target: EventTarget | null = root ?? (typeof document === "undefined" ? null : document);
   if (!target) return () => {};
+  const { playSound, prepareSound, hasSound } = woodnote;
+  const cueOf = (el: Element) => cueFor(el, hasSound);
+  /** This attachment, as the page's list of who listens where knows it. */
+  const me = {};
 
   // An <input> checkbox given a role (role="switch" is common) is still a checkbox: its change is heard,
   // so its press is not, or it would sound twice.
@@ -39,7 +50,7 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
   const press = (pressed: EventTarget | null, x?: number) => {
     const el = pressableAt(pressed);
     if (!el) return;
-    const cue = cueFor(el);
+    const cue = cueOf(el);
     if (cue) playSound(cue.name, { x: x ?? across(el), step: cue.step });
   };
 
@@ -54,7 +65,7 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
     if (pointer.button !== 0) return;
     if (pointer.pointerType === "touch") {
       const el = pressableAt(pointer.target);
-      const cue = el ? cueFor(el) : null;
+      const cue = el ? cueOf(el) : null;
       if (el && cue) touched = { el, cue };
       return;
     }
@@ -104,7 +115,7 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
       const now = chosenIn(group);
       if (!now || now === before) return;
       stop();
-      const cue = choiceCue(now);
+      const cue = choiceCue(now, hasSound);
       if (cue) playSound(cue.name, { x: across(now), step: cue.step });
     });
     const stop = () => {
@@ -141,7 +152,7 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
     const el = (pointer.target as Element | null)?.closest?.(PRESSABLE) ?? null;
     if (el === hovered) return;
     hovered = el;
-    if (el && isSoundUnlocked() && cueFor(el)) playSound("hover", { x: pointer.clientX / window.innerWidth });
+    if (el && isSoundUnlocked() && cueOf(el)) playSound("hover", { x: pointer.clientX / window.innerWidth });
   };
 
   // A phone lets audio start only once a touch ends, so every gesture also wakes it.
@@ -161,9 +172,18 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
   ];
   if (hover) listeners.push(["pointerover", handleOver]);
 
+  // Only the attachment nearest the press hears it.
+  const heard = listeners.map(([type, listener]): [string, (event: Event) => void] => [
+    type,
+    (event) => {
+      if (hears(event, me)) listener(event);
+    },
+  ]);
+  const release = claim(target, me);
   const options = { capture: true, passive: true };
-  for (const [type, listener] of listeners) target.addEventListener(type, listener, options);
+  for (const [type, listener] of heard) target.addEventListener(type, listener, options);
   return () => {
-    for (const [type, listener] of listeners) target.removeEventListener(type, listener, options);
+    release();
+    for (const [type, listener] of heard) target.removeEventListener(type, listener, options);
   };
 }

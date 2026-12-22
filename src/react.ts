@@ -3,9 +3,11 @@
 // <SoundToggle /> can go straight into a server component, such as a Next.js layout.
 
 import {
+  createContext,
   createElement,
   forwardRef,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useSyncExternalStore,
@@ -16,10 +18,24 @@ import {
   type SVGProps,
 } from "react";
 import { attachSounds, type AttachOptions } from "./attach.js";
-import { getSoundConfig, isSoundEnabled, onSoundChange } from "./settings.js";
+import { main } from "./main.js";
+import type { PlayableSound } from "./sounds.js";
+import type { Woodnote } from "./woodnote.js";
 
-const serverSnapshot = () => getSoundConfig().defaultOn;
-import { toggleSound, type PlayableSound } from "./sounds.js";
+const WoodnoteContext = createContext<Woodnote>(main);
+
+/**
+ * Gives the components inside it a woodnote of your own, from createWoodnote: useSoundCues,
+ * useSoundCuesRef, useSoundEnabled and SoundToggle use it in place of the page's own.
+ */
+export function WoodnoteProvider({ value, children }: { value: Woodnote; children?: ReactNode }) {
+  return createElement(WoodnoteContext.Provider, { value }, children);
+}
+
+/** The woodnote in use here: the nearest WoodnoteProvider's, or the page's own. */
+export function useWoodnote(): Woodnote {
+  return useContext(WoodnoteContext);
+}
 
 declare module "react" {
   // The names must match React's own declaration to merge with it.
@@ -37,16 +53,17 @@ declare module "react" {
  * presses inside `ref` when one is given, from whenever the element is there. `options` are
  * attachSounds' (`{ hover: true }`); pass `null` as `ref` to use them for the whole page.
  */
-export function useSoundCues(ref?: RefObject<Element | null> | null, { hover = false }: AttachOptions = {}) {
-  const attached = useRef<{ root: Element | null; hover: boolean; stop: () => void } | null>(null);
+export function useSoundCues(ref?: RefObject<Element | null> | null, { hover = false }: Omit<AttachOptions, "woodnote"> = {}) {
+  const woodnote = useWoodnote();
+  const attached = useRef<{ root: Element | null; hover: boolean; woodnote: Woodnote; stop: () => void } | null>(null);
   // After every render, since the element a ref points at can appear, change or go in any of them.
   useEffect(() => {
     const root = ref ? ref.current : null;
     const now = attached.current;
-    if (now && now.root === root && now.hover === hover) return;
+    if (now && now.root === root && now.hover === hover && now.woodnote === woodnote) return;
     now?.stop();
     // A ref with no element yet: nothing to listen to until it has one.
-    attached.current = ref && !root ? null : { root, hover, stop: attachSounds(root, { hover }) };
+    attached.current = ref && !root ? null : { root, hover, woodnote, stop: attachSounds(root, { hover, woodnote }) };
   });
   useEffect(
     () => () => {
@@ -62,21 +79,23 @@ export function useSoundCues(ref?: RefObject<Element | null> | null, { hover = f
  * `<section ref={useSoundCuesRef()}>`. It listens from when the element appears to when it goes, however
  * it comes and goes. `options` are attachSounds' (`{ hover: true }`).
  */
-export function useSoundCuesRef<T extends Element = Element>({ hover = false }: AttachOptions = {}): RefCallback<T> {
+export function useSoundCuesRef<T extends Element = Element>({ hover = false }: Omit<AttachOptions, "woodnote"> = {}): RefCallback<T> {
+  const woodnote = useWoodnote();
   const stop = useRef<(() => void) | null>(null);
   return useCallback(
     (el: T | null) => {
       stop.current?.();
-      stop.current = el ? attachSounds(el, { hover }) : null;
+      stop.current = el ? attachSounds(el, { hover, woodnote }) : null;
     },
-    [hover]
+    [hover, woodnote]
   );
 }
 
 /** Whether sounds are on, and a function that turns them on or off with a sound. */
 export function useSoundEnabled(): [on: boolean, toggle: () => boolean] {
+  const { onSoundChange, isSoundEnabled, getSoundConfig, toggleSound } = useWoodnote();
   // The server can't know the visitor's choice, so it renders the default, and hydration starts from it.
-  const on = useSyncExternalStore(onSoundChange, isSoundEnabled, serverSnapshot);
+  const on = useSyncExternalStore(onSoundChange, isSoundEnabled, () => getSoundConfig().defaultOn);
   return [on, toggleSound];
 }
 

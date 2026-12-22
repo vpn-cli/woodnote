@@ -5,10 +5,8 @@
 // tine, a marimba) and the kit in use (kits.ts) decides how it sounds. Movement is filtered air, and
 // everything plays in one room, so a whole interface sounds like a single instrument.
 
-import { definedSounds, toolsFor, type DefinedSound } from "./define.js";
-import { KITS } from "./kits.js";
-import { getSoundConfig, isSoundEnabled, onSoundChange, onVolumeChange, setSoundEnabled } from "./settings.js";
-import { MASTER, air, blip, buildEngine, drift, random, seeded, swish, voice, type Engine, type Light } from "./synth.js";
+import { definedSounds, type DefinedSound } from "./define.js";
+import { air, blip, drift, random, swish, voice, type Engine, type Light } from "./synth.js";
 import { note, offKey } from "./tuning.js";
 
 export const SOUND_NAMES = [
@@ -92,21 +90,9 @@ export function isSoundName(value: string): value is SoundName {
   return (SOUND_NAMES as readonly string[]).includes(value);
 }
 
-/** Whether a sound by this name can be played: a built-in one, or one defined. */
+/** Whether a sound by this name can be played in every woodnote: a built-in one, or one defined for all. */
 export function hasSound(name: string): name is PlayableSound {
   return definedSounds.has(name) || isSoundName(name);
-}
-
-const unknown = new Set<string>();
-
-/** Whether `name` can be played; reported once if it can't, rather than breaking whatever played it. */
-function known(name: string): name is PlayableSound {
-  if (hasSound(name)) return true;
-  if (!unknown.has(name)) {
-    unknown.add(name);
-    console.warn(`woodnote: there is no sound called ${JSON.stringify(name)}. Define it with defineSound, or use one of SOUND_NAMES.`);
-  }
-  return false;
 }
 
 /* Instruments: the kit in use decides what each one sounds like */
@@ -140,13 +126,13 @@ function pullCord(e: Engine, out: AudioNode, at: number) {
 
 /* Sounds */
 
-interface Recipe {
+export interface Recipe {
   /** How much of it goes to the room. */
   room: number;
   play: (e: Engine, out: AudioNode, at: number, step: number) => void;
 }
 
-const RECIPES: Record<SoundName, Recipe> = {
+export const RECIPES: Record<SoundName, Recipe> = {
   tap: {
     room: 0.05,
     play: (e, out, at) => {
@@ -473,235 +459,9 @@ const RECIPES: Record<SoundName, Recipe> = {
   },
 };
 
-function perform(e: Engine, name: PlayableSound, at: number, { x, step = 0, volume }: SoundOptions) {
-  const pan = x === undefined ? 0 : (Math.min(1, Math.max(0, x)) * 2 - 1) * 0.5;
-  const place = Math.max(0, Math.round(step));
-  const own = definedSounds.get(name);
-  const out = voice(e, pan, (own ?? RECIPES[name as SoundName]).room * e.kit.room.send);
-  if (volume !== undefined) out.gain.value = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1;
-  if (!own) return RECIPES[name as SoundName].play(e, out, at, place);
-  try {
-    own.play(toolsFor(e, out, at, place));
-  } catch (error) {
-    console.error(`woodnote: the sound "${name}" couldn't play.`, error);
-  }
-}
-
-/* Playing */
-
-// One audio context for the page. The engine on it is built on first use, and built again when the
-// kit changes or everything playing is stopped: an engine's sounds are scheduled into it ahead of
-// time, so letting the engine go is the one way to stop them all.
-let context: AudioContext | null = null;
-let engine: Engine | null = null;
-const lastPlayed = new Map<string, number>();
-
-// A running audio context keeps the sound card awake, playing silence, for as long as the page is
-// open. After a while with nothing to play it is suspended, and the next sound wakes it.
-let restMs = 30_000;
-let restTimer: ReturnType<typeof setTimeout> | undefined;
-/** Suspended by woodnote for want of anything to play, not held by the browser. */
-let resting = false;
-
-/** Suspends audio once `restMs` pass with nothing played; each sound starts the wait again. */
-function restLater() {
-  clearTimeout(restTimer);
-  restTimer = setTimeout(() => {
-    if (context?.state !== "running") return;
-    resting = true;
-    void context.suspend().catch(() => {});
-  }, restMs);
-}
-
-/** How long audio runs with nothing to play before it is suspended. For tests. */
-export function setRestDelay(ms: number) {
-  restMs = ms;
-}
-
-const level = () => MASTER * getSoundConfig().volume;
-
-/** How long everything playing takes to fade when it is stopped: quick, but not a click. */
-const FADE = 0.03;
-
-/** Fades out everything `e` is playing and lets it go. */
-function retire(e: Engine) {
-  const gain = e.master.gain;
-  const now = e.ctx.currentTime;
-  gain.cancelScheduledValues(now);
-  gain.setValueAtTime(gain.value, now);
-  gain.linearRampToValueAtTime(0, now + FADE);
-  setTimeout(() => e.master.disconnect(), FADE * 1000 + 50);
-}
-
-/** Stops every sound that is playing, over 30 ms. Sounds played after it are heard as usual. */
-export function stopSounds() {
-  if (!engine) return;
-  retire(engine);
-  // The next sound starts on a fresh engine.
-  engine = null;
-}
-
-// Turning sounds off silences what is already playing, not only what comes next.
-onSoundChange((on) => {
-  if (!on) stopSounds();
-});
-
-// A new volume reaches sounds already playing, as a knob would.
-onVolumeChange(() => {
-  if (!engine) return;
-  const gain = engine.master.gain;
-  const now = engine.ctx.currentTime;
-  gain.cancelScheduledValues(now);
-  gain.setValueAtTime(gain.value, now);
-  gain.setTargetAtTime(level(), now, 0.01);
-});
-
-/**
- * Whether the browser would let audio start now: once the visitor has pressed something on the page.
- * Asking before that does nothing but print a warning in Chrome's console. A browser that can't say
- * is asked anyway.
- */
-function mayStart() {
-  const activation = typeof navigator === "undefined" ? undefined : navigator.userActivation;
-  return activation ? activation.hasBeenActive : true;
-}
-
-/**
- * The engine, built when there is none and rebuilt, on the same audio context, when the kit changes.
- * `wake` asks the browser to start audio, once it would.
- */
-function liveEngine(wake = true): Engine | null {
-  if (typeof window === "undefined") return null;
-  if (!context) {
-    const Ctor =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return null;
-    try {
-      context = new Ctor({ latencyHint: "interactive" });
-    } catch {
-      return null;
-    }
-    const ctx = context;
-    ctx.addEventListener("statechange", () => {
-      if (ctx.state !== "running") return;
-      resting = false;
-      restLater();
-    });
-  }
-  const kit = KITS[getSoundConfig().kit];
-  if (engine?.kit !== kit) {
-    // Sounds still ringing in the old kit's room fade out with it.
-    if (engine) retire(engine);
-    engine = buildEngine(context, kit, level());
-  }
-  if (wake && context.state !== "running" && (resting || mayStart())) void context.resume().catch(() => {});
-  return engine;
-}
-
-/**
- * Gets sound ready ahead of one that has to be on time: builds the engine, and starts audio if the
- * browser would let it yet. Call it at a quiet moment, or inside a press for a sound that comes after
- * a wait, such as a reply from the network. `force` does it even with sounds off, for a sound the
- * visitor asked to hear. attachSounds does this on every press, so most pages never need it.
- */
-export function prepareSound(force = false) {
-  if (isSoundEnabled() || force) liveEngine();
-}
-
-/**
- * Whether the browser lets the page make sound: false until the visitor's first press on the page,
- * true after it.
- */
-export function isSoundUnlocked() {
-  // Resting is woodnote's own pause: the browser would still let it play.
-  return context?.state === "running" || resting;
-}
-
-/** @deprecated Use `prepareSound`, which now does the same, from a press or not. */
-export const primeSound = prepareSound;
-
-/** @deprecated Use `isSoundUnlocked`, the same thing under a clearer name. */
-export const isSoundLive = isSoundUnlocked;
-
-/** How long a sound asked for while the browser holds audio may wait for it. Any later, it is stale. */
-const FRESH_MS = 500;
-
-/**
- * Plays `name` now if the browser is letting the page make sound, or as soon as it does if that comes
- * within `waitMs`, and otherwise not at all. Audio on a context the browser is holding would wait in
- * line and play late, all of it at once, on the visitor's first press.
- */
-function playWhenLive(name: PlayableSound, options: SoundOptions, waitMs: number) {
-  const play = () => {
-    // The engine now, which a kit change or a stop may have replaced while this waited.
-    const e = isSoundEnabled() || options.force ? liveEngine(false) : null;
-    if (!e) return;
-    perform(e, name, e.ctx.currentTime + 0.004, options);
-    restLater();
-  };
-  const ctx = context;
-  if (!ctx) return;
-  if (ctx.state === "running") return play();
-  const hear = () => {
-    if (ctx.state !== "running") return;
-    stop();
-    play();
-  };
-  const stop = () => {
-    clearTimeout(timer);
-    ctx.removeEventListener("statechange", hear);
-  };
-  const timer = setTimeout(stop, waitMs);
-  ctx.addEventListener("statechange", hear);
-}
-
-/** @deprecated Use `playSound(name, { waitMs })`, which does the same. */
-export function playOnArrival(name: PlayableSound, waitMs: number) {
-  playSound(name, { waitMs });
-}
-
-export function playSound(name: PlayableSound, options: SoundOptions = {}) {
-  if (!known(name) || (!isSoundEnabled() && !options.force)) return;
-  if (!liveEngine()) return;
-  // The same sound twice within a blink is one press heard twice: keep the first. Timed by the wall
-  // clock, since the audio clock stands still while the browser holds audio.
-  const now = performance.now();
-  const gap = name.startsWith("key") ? 12 : 40;
-  if (now - (lastPlayed.get(name) ?? -Infinity) < gap) return;
-  lastPlayed.set(name, now);
-  const waitMs = options.waitMs;
-  playWhenLive(name, options, typeof waitMs === "number" && waitMs >= 0 ? waitMs : FRESH_MS);
-}
-
-/**
- * Turns sounds on or off, remembers the choice and returns it. Turning on plays "sound-on"; turning
- * off stops whatever is playing and plays "sound-off", so the visitor hears it go.
- */
-export function toggleSound(): boolean {
-  const next = !isSoundEnabled();
-  setSoundEnabled(next);
-  playSound(next ? "sound-on" : "sound-off", { force: true });
-  return next;
-}
-
 export interface RenderOptions extends SoundOptions {
   /** A number that fixes every random choice in the sound, so it renders the same each time. */
   seed?: number;
-}
-
-/**
- * Renders one sound offline into `seconds` of stereo at `rate`, starting `lead` seconds before the
- * sound does. An unknown name renders silence.
- */
-export function renderAt(name: PlayableSound, options: RenderOptions, seconds: number, rate: number, lead: number) {
-  const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
-  // Everything random is chosen while the sound is laid out, before rendering starts.
-  seeded(seedOf(options.seed), () => {
-    const e = buildEngine(ctx, KITS[getSoundConfig().kit], level());
-    if (known(name)) perform(e, name, lead, options);
-  });
-  return ctx.startRendering();
 }
 
 /** A seed, or undefined for none: a number that isn't one is reported and left out. */
@@ -709,12 +469,4 @@ export function seedOf(seed: unknown): number | undefined {
   if (seed === undefined || (typeof seed === "number" && Number.isFinite(seed))) return seed;
   console.warn(`woodnote: a seed is a number, not ${JSON.stringify(seed)}, so this one is random.`);
   return undefined;
-}
-
-/**
- * Renders one sound offline, to check its level and length without a speaker. It starts 10 ms in. An
- * unknown name renders silence. `seed` makes it render the same each time.
- */
-export function renderSound(name: PlayableSound, options: RenderOptions = {}, seconds = 2.5) {
-  return renderAt(name, options, seconds, 44100, 0.01);
 }

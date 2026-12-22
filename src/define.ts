@@ -116,12 +116,13 @@ export interface SoundRecipe {
   play(tools: SoundTools): void;
 }
 
-interface Defined {
+/** A sound defined and checked, ready to play. */
+export interface Defined {
   room: number;
   play: (tools: SoundTools) => void;
 }
 
-/** The sounds defined so far, by name. */
+/** The sounds defined for every woodnote so far, by name. */
 export const definedSounds = new Map<string, Defined>();
 
 /** How loud each instrument plays at level 1: about where woodnote's own sounds play it. */
@@ -215,13 +216,8 @@ export function toolsFor(e: Engine, out: AudioNode, start: number, step: number)
 /** Names `data-sound` already uses for something else. */
 const RESERVED = ["none", "custom"];
 
-/**
- * Makes a sound of your own from woodnote's instruments, under a name that `playSound`, `renderSound`
- * and `data-sound` then take. It plays in the key, scale and kit in use, in the same room as the rest.
- * A built-in name replaces that sound everywhere; defining a name again replaces it too. Returns the
- * name, typed so TypeScript accepts it wherever a sound's name goes.
- */
-export function defineSound<Name extends string>(name: Name, recipe: SoundRecipe): DefinedSound<Name> {
+/** Defines `name` in `sounds`, or reports why it can't. */
+export function defineIn<Name extends string>(sounds: Map<string, Defined>, name: Name, recipe: SoundRecipe): DefinedSound<Name> {
   const problem =
     typeof name !== "string" || name.trim() === ""
       ? "a sound needs a name"
@@ -234,7 +230,17 @@ export function defineSound<Name extends string>(name: Name, recipe: SoundRecipe
   if (problem) console.warn(`woodnote: ${problem}, so it wasn't defined.`);
   else {
     const room = recipe.room === undefined ? 0.15 : clamp(num(Number(recipe.room), 0), 0, 1);
-    definedSounds.set(name, { room, play: recipe.play.bind(recipe) });
+    sounds.set(name, { room, play: recipe.play.bind(recipe) });
   }
   return name as DefinedSound<Name>;
+}
+
+/**
+ * Makes a sound of your own from woodnote's instruments, under a name that `playSound`, `renderSound`
+ * and `data-sound` then take, in every woodnote on the page. It plays in each one's key, scale and kit,
+ * in the same room as the rest. A built-in name replaces that sound everywhere; defining a name again
+ * replaces it too. Returns the name, typed so TypeScript accepts it wherever a sound's name goes.
+ */
+export function defineSound<Name extends string>(name: Name, recipe: SoundRecipe): DefinedSound<Name> {
+  return defineIn(definedSounds, name, recipe);
 }

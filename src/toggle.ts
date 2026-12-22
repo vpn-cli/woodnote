@@ -1,9 +1,11 @@
-import { isSoundEnabled, onSoundChange } from "./settings.js";
-import { toggleSound } from "./sounds.js";
+import { main } from "./main.js";
+import type { Woodnote } from "./woodnote.js";
 
 export interface SoundToggleOptions {
   /** Called with the new setting after each press. */
   onChange?: (on: boolean) => void;
+  /** The woodnote it turns on and off, from createWoodnote. Default: the page's own. */
+  woodnote?: Woodnote;
 }
 
 /**
@@ -12,7 +14,8 @@ export interface SoundToggleOptions {
  * `sound-on` or `sound-off`. attachSounds leaves it to this, so a press is heard once. Use a
  * `<button>`, which Enter and Space already press. Returns a function that unbinds it.
  */
-export function bindSoundToggle(button: HTMLElement, { onChange }: SoundToggleOptions = {}): () => void {
+export function bindSoundToggle(button: HTMLElement, { onChange, woodnote = main }: SoundToggleOptions = {}): () => void {
+  const { isSoundEnabled, onSoundChange, toggleSound } = woodnote;
   button.setAttribute("role", "switch");
   button.setAttribute("data-sound", "custom");
   if (button.tagName === "BUTTON" && !button.hasAttribute("type")) button.setAttribute("type", "button");
