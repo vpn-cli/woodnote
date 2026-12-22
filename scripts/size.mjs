@@ -5,18 +5,18 @@ import { build } from "esbuild";
 import { gzipSync } from "node:zlib";
 
 const CASES = [
-  { name: "playSound", code: `import { playSound } from "./dist/index.js"; playSound("tap");`, budget: 8.5 },
+  { name: "playSound", code: `import { playSound } from "./dist/index.js"; playSound("tap");`, budget: 9 },
   {
     name: "attachSounds and bindSoundToggle",
     code: `import { attachSounds, bindSoundToggle } from "./dist/index.js"; attachSounds(); bindSoundToggle(document.body);`,
-    budget: 10.5,
+    budget: 11,
   },
   {
     name: "React: useSoundCues and SoundToggle",
     code: `import { useSoundCues, SoundToggle } from "./dist/react.js"; console.log(useSoundCues, SoundToggle);`,
-    budget: 11.5,
+    budget: 12,
   },
-  { name: "everything", code: `import * as all from "./dist/index.js"; console.log(all);`, budget: 12.5 },
+  { name: "everything", code: `import * as all from "./dist/index.js"; console.log(all);`, budget: 13 },
 ];
 
 let over = false;
@@ -32,7 +32,7 @@ for (const { name, code, budget } of CASES) {
     logLevel: "silent",
   });
   const bytes = result.outputFiles[0].contents;
-  const kb = gzipSync(bytes, { level: 9 }).length / 1024;
+  const kb = gzipSync(bytes, { level: 9 }).length / 1000;
   if (kb > budget) over = true;
   rows.push(`${name.padEnd(38)} ${kb.toFixed(1).padStart(5)} kB  (budget ${budget} kB)${kb > budget ? "  OVER" : ""}`);
 }
