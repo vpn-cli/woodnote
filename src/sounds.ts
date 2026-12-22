@@ -12,8 +12,10 @@ import { note, offKey } from "./tuning.js";
 
 export const SOUND_NAMES = [
   "tap", // any press: a soft wooden tick
+  "hover", // the mouse moving onto something pressable, only when asked for: the faintest brush of air
   "select", // one option of several: a note that climbs with the option's place
   "deselect",
+  "slide", // a slider's value moving: a short, quiet note that climbs with it
   "expand",
   "collapse",
   "open", // something lifting off the page, like a picture opening
@@ -30,10 +32,15 @@ export const SOUND_NAMES = [
   "sound-off",
   "success",
   "copy",
+  "send", // something leaving: air rushing up and away, a note and a far tine
+  "receive", // something arriving: two tines falling into place
   "notice",
+  "warning", // something to check before going on: one note twice, still in the key
   "error",
   "grab",
   "drop",
+  "delete", // something removed: a dry crumple and two notes dropping a fifth
+  "undo", // delete backwards: air rising and the same two notes climbing
   "key",
   "key-miss",
   "key-space",
@@ -41,6 +48,7 @@ export const SOUND_NAMES = [
   "complete",
   "record",
   "added", // something lands in a list: a marimba run that lands at 0.65s
+  "like", // a small pop, two notes together and a tine above them
   "landing", // a first arrival: a slow marimba phrase over a deep bass, about five seconds
 ] as const;
 
@@ -105,6 +113,12 @@ const RECIPES: Record<SoundName, Recipe> = {
       blip(e, out, at, 1250 * drift(0.05), 0.028, 0.022, 760);
     },
   },
+  hover: {
+    room: 0.02,
+    play: (e, out, at) => {
+      air(e, out, at, 4200 * drift(0.08), 3, 0.01, 0.16 * drift(0.1));
+    },
+  },
   select: {
     room: 0.14,
     play: (e, out, at, step) => {
@@ -117,6 +131,13 @@ const RECIPES: Record<SoundName, Recipe> = {
     play: (e, out, at) => {
       air(e, out, at, 2200, 2.6, 0.012, 0.18);
       mallet(e, out, at + 0.004, note(2), 0.09, 0.24);
+    },
+  },
+  slide: {
+    room: 0.04,
+    // step runs from 0 at the slider's lowest value to 10 at its highest: two octaves.
+    play: (e, out, at, step) => {
+      mallet(e, out, at, note(2 + Math.min(10, step)), 0.045, 0.09);
     },
   },
   expand: {
@@ -244,10 +265,34 @@ const RECIPES: Record<SoundName, Recipe> = {
       chime(e, out, at + 0.07, note(13), 0.024, 0.8, 3.5, 1);
     },
   },
+  send: {
+    room: 0.16,
+    play: (e, out, at) => {
+      swish(e, out, at, { from: 500, to: 3000, length: 0.22, level: 0.065, q: 0.8, peak: 0.5, pan: [-0.1, 0.45] });
+      mallet(e, out, at + 0.03, note(7), 0.065, 0.2);
+      chime(e, out, at + 0.09, note(10), 0.03, 0.6);
+    },
+  },
+  receive: {
+    room: 0.24,
+    play: (e, out, at) => {
+      swish(e, out, at, { from: 2600, to: 900, length: 0.18, level: 0.035, q: 0.8, peak: 0.3, pan: [0.45, 0] });
+      chime(e, out, at + 0.06, note(10), 0.04, 1);
+      chime(e, out, at + 0.18, note(7), 0.048, 1.4);
+    },
+  },
   notice: {
     room: 0.14,
     play: (e, out, at) => {
       mallet(e, out, at, note(8), 0.07, 0.32);
+    },
+  },
+  warning: {
+    room: 0.12,
+    // It doesn't move, where error falls out of the key: look, then carry on.
+    play: (e, out, at) => {
+      mallet(e, out, at, note(3), 0.08, 0.22);
+      mallet(e, out, at + 0.13, note(3), 0.068, 0.32);
     },
   },
   error: {
@@ -270,6 +315,24 @@ const RECIPES: Record<SoundName, Recipe> = {
     play: (e, out, at) => {
       blip(e, out, at, 170, 0.1, 0.08, 105);
       air(e, out, at + 0.005, 900, 0.9, 0.05, 0.14);
+    },
+  },
+  delete: {
+    room: 0.1,
+    play: (e, out, at) => {
+      air(e, out, at, 1800, 1.2, 0.03, 0.18);
+      swish(e, out, at, { from: 2200, to: 300, length: 0.24, level: 0.06, q: 0.7, peak: 0.25 });
+      mallet(e, out, at + 0.02, note(4), 0.068, 0.16);
+      mallet(e, out, at + 0.08, note(1), 0.064, 0.3);
+    },
+  },
+  undo: {
+    room: 0.12,
+    // delete backwards: the air rises and moves left, and the same two notes climb back.
+    play: (e, out, at) => {
+      swish(e, out, at, { from: 300, to: 2200, length: 0.2, level: 0.055, q: 0.7, peak: 0.75, pan: [0.3, -0.3] });
+      mallet(e, out, at + 0.08, note(1), 0.06, 0.16);
+      mallet(e, out, at + 0.14, note(4), 0.068, 0.32);
     },
   },
   key: {
@@ -317,6 +380,15 @@ const RECIPES: Record<SoundName, Recipe> = {
       mallet(e, out, at + 0.65, note(5), 0.065, 1.1);
       mallet(e, out, at + 0.665, note(8), 0.045, 0.9);
       chime(e, out, at + 0.82, note(10), 0.03, 1.5);
+    },
+  },
+  like: {
+    room: 0.22,
+    play: (e, out, at) => {
+      blip(e, out, at, 420, 0.05, 0.05, 900);
+      mallet(e, out, at + 0.02, note(7), 0.065, 0.4);
+      mallet(e, out, at + 0.02, note(10), 0.05, 0.4);
+      chime(e, out, at + 0.08, note(12), 0.03, 1.1);
     },
   },
   landing: {
