@@ -27,7 +27,7 @@ bindSoundToggle(document.querySelector("#sound"));
 form.addEventListener("submit", () => playSound("success"));
 ```
 
-Sounds are on until the visitor turns them off, and that choice is remembered in `localStorage`. Browsers usually allow sound only after the first press on a page, so nothing plays before that.
+Sounds are on until the visitor turns them off, and that choice is remembered in `localStorage`. Browsers usually allow sound only after the first press on a page, so nothing plays before that. A sound asked for before then is dropped rather than played late with that press; for one that should wait, such as a sound for the page arriving, use [`playOnArrival`](#api).
 
 ### React
 

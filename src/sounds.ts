@@ -556,6 +556,36 @@ export function prepareSound() {
   if (isSoundEnabled()) liveEngine(false);
 }
 
+/** How long a sound asked for while the browser holds audio may wait for it. Any later, it is stale. */
+const FRESH_MS = 500;
+
+/**
+ * Plays `name` now if the browser is letting the page make sound, or as soon as it does if that comes
+ * within `waitMs`, and otherwise not at all. Audio on a context the browser is holding would wait in
+ * line and play late, all of it at once, on the visitor's first press.
+ */
+function playWhenLive(name: PlayableSound, options: SoundOptions, waitMs: number) {
+  const play = () => {
+    // The engine now, which a kit change or a stop may have replaced while this waited.
+    const e = isSoundEnabled() || options.force ? liveEngine(false) : null;
+    if (e) perform(e, name, e.ctx.currentTime + 0.004, options);
+  };
+  const ctx = context;
+  if (!ctx) return;
+  if (ctx.state === "running") return play();
+  const hear = () => {
+    if (ctx.state !== "running") return;
+    stop();
+    play();
+  };
+  const stop = () => {
+    clearTimeout(timer);
+    ctx.removeEventListener("statechange", hear);
+  };
+  const timer = setTimeout(stop, waitMs);
+  ctx.addEventListener("statechange", hear);
+}
+
 /**
  * Plays a sound as the page arrives. A browser lets a page make sound by itself only once the visitor
  * has pressed something on the site, so on a first visit it can't be heard yet. Then it waits for the
@@ -563,34 +593,19 @@ export function prepareSound() {
  */
 export function playOnArrival(name: PlayableSound, waitMs: number) {
   if (!known(name) || !isSoundEnabled() || !liveEngine(false)) return;
-  const ctx = context!;
-  const until = performance.now() + waitMs;
-  const hear = () => {
-    if (ctx.state !== "running") return false;
-    stop();
-    // The engine then, which a kit change or a stop may have replaced since.
-    const e = isSoundEnabled() && performance.now() <= until ? liveEngine(false) : null;
-    if (e) perform(e, name, ctx.currentTime + 0.004, {});
-    return true;
-  };
-  const stop = () => {
-    clearTimeout(timer);
-    ctx.removeEventListener("statechange", hear);
-  };
-  const timer = setTimeout(stop, waitMs);
-  if (!hear()) ctx.addEventListener("statechange", hear);
+  playWhenLive(name, {}, waitMs);
 }
 
 export function playSound(name: PlayableSound, options: SoundOptions = {}) {
   if (!known(name) || (!isSoundEnabled() && !options.force)) return;
-  const e = liveEngine();
-  if (!e) return;
-  const now = e.ctx.currentTime;
-  // The same sound twice within a blink is one press heard twice: keep the first.
-  const gap = name.startsWith("key") ? 0.012 : 0.04;
-  if (now - (lastPlayed.get(name) ?? -1) < gap) return;
+  if (!liveEngine()) return;
+  // The same sound twice within a blink is one press heard twice: keep the first. Timed by the wall
+  // clock, since the audio clock stands still while the browser holds audio.
+  const now = performance.now();
+  const gap = name.startsWith("key") ? 12 : 40;
+  if (now - (lastPlayed.get(name) ?? -Infinity) < gap) return;
   lastPlayed.set(name, now);
-  perform(e, name, now + 0.004, options);
+  playWhenLive(name, options, FRESH_MS);
 }
 
 /**

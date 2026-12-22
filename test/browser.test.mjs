@@ -518,6 +518,45 @@ test("a new volume reaches a sound already playing", async () => {
   assert.ok(after < -100, `still heard at volume 0 (${after.toFixed(1)} dB)`);
 });
 
+test("a sound asked for while the browser holds audio is dropped, not played late on the first press", async () => {
+  const held = await browser.newPage();
+  held.on("pageerror", (error) => errors.push(error.message));
+  await held.addInitScript(() => {
+    // As a browser does before the visitor's first press: audio stays suspended and resume() is refused.
+    let pressed = false;
+    addEventListener("pointerdown", (event) => event.isTrusted && (pressed = true), true);
+    const Real = window.AudioContext;
+    window.AudioContext = class extends Real {
+      constructor(options) {
+        super(options);
+        if (!pressed) super.suspend();
+      }
+      resume() {
+        return pressed ? super.resume() : Promise.reject(new DOMException("held", "NotAllowedError"));
+      }
+    };
+  });
+  await held.goto(`http://127.0.0.1:${server.address().port}/test/page.html`);
+  await held.waitForFunction(() => "woodnote" in window);
+  await held.evaluate(() => window.woodnote.prepareSound());
+  await held.waitForTimeout(300);
+
+  const asked = async () => {
+    await held.evaluate(() => ["error", "success", "complete"].forEach((name) => window.woodnote.playSound(name)));
+    await held.waitForTimeout(1200);
+  };
+  assert.equal(await startedBy(held, asked), 0, "sounds were lined up while audio was held");
+  const press = async () => {
+    await held.click("#press");
+    await held.waitForTimeout(200);
+  };
+  const first = await startedBy(held, press);
+  const second = await startedBy(held, press);
+  assert.ok(first > 0, "the first press wasn't heard");
+  assert.equal(first, second, "the first press played more than a press does");
+  await held.close();
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });
