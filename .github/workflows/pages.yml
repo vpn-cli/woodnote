@@ -4,7 +4,7 @@ name: Demo page
 on:
   push:
     branches: [main]
-    paths: [demo/**, src/**]
+    paths: [demo/**, src/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -16,12 +16,11 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# Two jobs, as in GitHub's own Pages template: publishing in the job that uploaded the site sometimes ran
+# before GitHub listed the upload ("No artifacts named github-pages"); a second job starts after it is listed.
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -41,5 +40,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
