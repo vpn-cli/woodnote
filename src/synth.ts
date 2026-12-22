@@ -105,6 +105,17 @@ function roomImpulse(ctx: BaseAudioContext, seconds: number) {
   return impulse;
 }
 
+/** Each context's rooms and noise, so an engine built again on it, after a stop, doesn't make them again. */
+const made = new WeakMap<BaseAudioContext, Map<string, AudioBuffer>>();
+
+function madeOnce(ctx: BaseAudioContext, key: string, make: () => AudioBuffer) {
+  let buffers = made.get(ctx);
+  if (!buffers) made.set(ctx, (buffers = new Map()));
+  let buffer = buffers.get(key);
+  if (!buffer) buffers.set(key, (buffer = make()));
+  return buffer;
+}
+
 export function buildEngine(ctx: BaseAudioContext, kit: Kit, level: number): Engine {
   // A limiter, so a burst of quick presses never gets loud. Its automatic make-up gain is
   // taken back by the master level.
@@ -131,14 +142,15 @@ export function buildEngine(ctx: BaseAudioContext, kit: Kit, level: number): Eng
   dry.connect(limiter);
 
   const reverb = ctx.createConvolver();
-  reverb.buffer = roomImpulse(ctx, kit.room.seconds);
+  reverb.buffer = madeOnce(ctx, `room ${kit.name}`, () => roomImpulse(ctx, kit.room.seconds));
   const darken = ctx.createBiquadFilter();
   darken.type = "lowpass";
   darken.frequency.value = kit.room.tone;
   const room = ctx.createGain();
   room.connect(reverb).connect(darken).connect(limiter);
 
-  return { ctx, kit, master, dry, room, noise: kit.noise === "crushed" ? crushedNoise(ctx) : whiteNoise(ctx) };
+  const noise = madeOnce(ctx, `noise ${kit.noise}`, () => (kit.noise === "crushed" ? crushedNoise(ctx) : whiteNoise(ctx)));
+  return { ctx, kit, master, dry, room, noise };
 }
 
 /** One sound's way out: placed left or right, with some of it sent to the room. */

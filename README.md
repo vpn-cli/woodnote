@@ -164,7 +164,7 @@ The kits are balanced to about the same loudness as `wood`, so switching one doe
 | `minor`     | 0, 3, 5, 7, 10           | Darker and calmer             |
 | `suspended` | 0, 2, 5, 7, 10           | Open, neither major nor minor |
 
-In every scale, `error` plays two falling notes just outside it. A kit, key or scale woodnote doesn't know is reported with `console.warn` and the current one kept. Changes apply to the next sound played, and a sound still ringing when the kit changes is cut short. `KIT_NAMES`, `KEY_NAMES` and `SCALE_NAMES` list the accepted values.
+In every scale, `error` plays two falling notes just outside it. A kit, key or scale woodnote doesn't know is reported with `console.warn` and the current one kept. Changes apply to the next sound played, and a sound still ringing when the kit changes fades out. `KIT_NAMES`, `KEY_NAMES` and `SCALE_NAMES` list the accepted values.
 
 ## Your own sounds
 
@@ -279,10 +279,10 @@ import {
 - **`playSound(name, options)`** plays a sound. `x` is where it happened across the screen, from 0 (left) to 1 (right). `step` is its place in a row, which picks the note for `select` and `page-in`. `force` plays it even with sounds off, for something the visitor asked to hear.
 - **`attachSounds(root, options)`** listens for presses, changes and slider moves under `root` (the whole document by default) and returns a function that stops listening. `{ hover: true }` adds [hover sounds](#how-presses-are-heard).
 - **`bindSoundToggle(button, { onChange })`** makes a button the sound switch: `role="switch"`, an `aria-checked` that follows the setting, and `toggleSound()` on press. `attachSounds` leaves it alone, so a press is heard once. Returns a function that unbinds it.
-- **`toggleSound()`** turns sounds on or off, remembers the choice and returns it. It plays `sound-on`, or plays `sound-off` before going quiet.
-- **`setSoundEnabled(on)`** does the same without a sound.
+- **`toggleSound()`** turns sounds on or off, remembers the choice and returns it. It plays `sound-on`, or stops whatever is playing and plays `sound-off`.
+- **`setSoundEnabled(on)`** does the same without a sound of its own. Turning sounds off stops whatever is playing, over 30 ms.
 - **`onSoundChange(listener)`** calls `listener` whenever sounds are turned on or off.
-- **`configureSound({ storageKey, volume, kit, key, scale })`** sets the `localStorage` key for the visitor's choice (default `"woodnote"`, or `null` to remember nothing), the overall volume from 0 to 1, and the [kit, key and scale](#kits-keys-and-scales). Fields you leave out keep their current value.
+- **`configureSound({ storageKey, volume, kit, key, scale })`** sets the `localStorage` key for the visitor's choice (default `"woodnote"`, or `null` to remember nothing), the overall volume from 0 to 1 (sounds already playing follow it), and the [kit, key and scale](#kits-keys-and-scales). Fields you leave out keep their current value.
 - **`getSoundConfig()`** returns the settings in use.
 - **`primeSound()`** wakes audio from inside a gesture. `attachSounds` does this for you.
 - **`prepareSound()`** builds the audio engine ahead of a sound that has to be on time, at a moment when nothing else is happening.

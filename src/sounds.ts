@@ -7,7 +7,7 @@
 
 import { definedSounds, toolsFor, type DefinedSound } from "./define.js";
 import { KITS } from "./kits.js";
-import { getSoundConfig, isSoundEnabled, setSoundEnabled } from "./settings.js";
+import { getSoundConfig, isSoundEnabled, onSoundChange, onVolumeChange, setSoundEnabled } from "./settings.js";
 import { MASTER, air, blip, buildEngine, drift, swish, voice, type Engine, type Light } from "./synth.js";
 import { note, offKey } from "./tuning.js";
 
@@ -470,36 +470,74 @@ function perform(e: Engine, name: PlayableSound, at: number, { x, step = 0 }: So
 
 /* Playing */
 
+// One audio context for the page. The engine on it is built on first use, and built again when the
+// kit changes or everything playing is stopped: an engine's sounds are scheduled into it ahead of
+// time, so letting the engine go is the one way to stop them all.
+let context: AudioContext | null = null;
 let engine: Engine | null = null;
 const lastPlayed = new Map<string, number>();
 
 const level = () => MASTER * getSoundConfig().volume;
 
+/** How long everything playing takes to fade when it is stopped: quick, but not a click. */
+const FADE = 0.03;
+
+/** Fades out everything `e` is playing and lets it go. */
+function retire(e: Engine) {
+  const gain = e.master.gain;
+  const now = e.ctx.currentTime;
+  gain.cancelScheduledValues(now);
+  gain.setValueAtTime(gain.value, now);
+  gain.linearRampToValueAtTime(0, now + FADE);
+  setTimeout(() => e.master.disconnect(), FADE * 1000 + 50);
+}
+
+/** Stops every sound that is playing. The next one starts on a fresh engine. */
+function stopAll() {
+  if (!engine) return;
+  retire(engine);
+  engine = null;
+}
+
+// Turning sounds off silences what is already playing, not only what comes next.
+onSoundChange((on) => {
+  if (!on) stopAll();
+});
+
+// A new volume reaches sounds already playing, as a knob would.
+onVolumeChange(() => {
+  if (!engine) return;
+  const gain = engine.master.gain;
+  const now = engine.ctx.currentTime;
+  gain.cancelScheduledValues(now);
+  gain.setValueAtTime(gain.value, now);
+  gain.setTargetAtTime(level(), now, 0.01);
+});
+
 /**
- * The engine, built on first use and rebuilt, on the same audio context, when the kit changes.
+ * The engine, built when there is none and rebuilt, on the same audio context, when the kit changes.
  * `wake` asks the browser to start audio, which only works in a gesture.
  */
 function liveEngine(wake = true): Engine | null {
   if (typeof window === "undefined") return null;
-  const kit = KITS[getSoundConfig().kit];
-  if (!engine) {
+  if (!context) {
     const Ctor =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
     try {
-      engine = buildEngine(new Ctor({ latencyHint: "interactive" }), kit, level());
+      context = new Ctor({ latencyHint: "interactive" });
     } catch {
       return null;
     }
-  } else if (engine.kit !== kit) {
-    // Sounds still ringing in the old kit's room are cut off with it.
-    engine.master.disconnect();
-    engine = buildEngine(engine.ctx, kit, level());
   }
-  engine.master.gain.value = level();
-  const ctx = engine.ctx as AudioContext;
-  if (wake && ctx.state !== "running") void ctx.resume().catch(() => {});
+  const kit = KITS[getSoundConfig().kit];
+  if (engine?.kit !== kit) {
+    // Sounds still ringing in the old kit's room fade out with it.
+    if (engine) retire(engine);
+    engine = buildEngine(context, kit, level());
+  }
+  if (wake && context.state !== "running") void context.resume().catch(() => {});
   return engine;
 }
 
@@ -510,7 +548,7 @@ export function primeSound(force = false) {
 
 /** Whether the browser is letting the page make sound right now. */
 export function isSoundLive() {
-  return (engine?.ctx as AudioContext | undefined)?.state === "running";
+  return context?.state === "running";
 }
 
 /** Builds the engine ahead of a sound that must be on time, at a moment when nothing is moving. */
@@ -524,15 +562,15 @@ export function prepareSound() {
  * visitor's first press and plays with it, if that comes within `waitMs`.
  */
 export function playOnArrival(name: PlayableSound, waitMs: number) {
-  if (!known(name) || !isSoundEnabled()) return;
-  const e = liveEngine(false);
-  if (!e) return;
-  const ctx = e.ctx as AudioContext;
+  if (!known(name) || !isSoundEnabled() || !liveEngine(false)) return;
+  const ctx = context!;
   const until = performance.now() + waitMs;
   const hear = () => {
     if (ctx.state !== "running") return false;
     stop();
-    if (isSoundEnabled() && performance.now() <= until) perform(e, name, ctx.currentTime + 0.004, {});
+    // The engine then, which a kit change or a stop may have replaced since.
+    const e = isSoundEnabled() && performance.now() <= until ? liveEngine(false) : null;
+    if (e) perform(e, name, ctx.currentTime + 0.004, {});
     return true;
   };
   const stop = () => {
@@ -556,18 +594,13 @@ export function playSound(name: PlayableSound, options: SoundOptions = {}) {
 }
 
 /**
- * Turns sounds on or off, remembers the choice and returns it. Turning on plays "sound-on";
- * turning off plays "sound-off" first, so the visitor hears it go.
+ * Turns sounds on or off, remembers the choice and returns it. Turning on plays "sound-on"; turning
+ * off stops whatever is playing and plays "sound-off", so the visitor hears it go.
  */
 export function toggleSound(): boolean {
   const next = !isSoundEnabled();
-  if (next) {
-    setSoundEnabled(true);
-    playSound("sound-on");
-  } else {
-    playSound("sound-off");
-    setSoundEnabled(false);
-  }
+  setSoundEnabled(next);
+  playSound(next ? "sound-on" : "sound-off", { force: true });
   return next;
 }
 

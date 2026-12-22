@@ -440,6 +440,84 @@ test("defining a built-in name replaces that sound, in attachSounds too", async 
   await own.close();
 });
 
+/**
+ * A test page whose output is measured: `peak()` is the loudest sample, in dBFS, of the last 0.17 s
+ * that reached the speakers, from every engine on the page's audio context.
+ */
+async function listeningPage(query = "") {
+  const listening = await browser.newPage();
+  listening.on("pageerror", (error) => errors.push(error.message));
+  await listening.addInitScript(() => {
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (target, ...rest) {
+      if (target instanceof AudioDestinationNode && !(this.context instanceof OfflineAudioContext)) {
+        if (!window.ear) {
+          window.ear = this.context.createAnalyser();
+          window.ear.fftSize = 8192;
+        }
+        connect.call(this, window.ear);
+      }
+      return connect.call(this, target, ...rest);
+    };
+    window.peak = () => {
+      if (!window.ear) return -Infinity;
+      const data = new Float32Array(window.ear.fftSize);
+      window.ear.getFloatTimeDomainData(data);
+      return 20 * Math.log10(data.reduce((most, s) => Math.max(most, Math.abs(s)), 1e-9));
+    };
+    window.wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  });
+  await listening.goto(`http://127.0.0.1:${server.address().port}/test/page.html${query}`);
+  await listening.waitForFunction(() => "woodnote" in window);
+  return listening;
+}
+
+test("turning sound off stops what is playing, and sound-off is still heard going", async () => {
+  const listening = await listeningPage();
+  const heard = await listening.evaluate(async () => {
+    const { playSound, setSoundEnabled, toggleSound } = window.woodnote;
+    const heard = {};
+    playSound("landing");
+    await wait(500);
+    heard.landing = peak();
+    setSoundEnabled(false);
+    await wait(400);
+    heard.afterOff = peak();
+
+    setSoundEnabled(true);
+    playSound("landing");
+    await wait(500);
+    toggleSound();
+    await wait(150);
+    heard.soundOff = peak();
+    await wait(2500);
+    heard.afterToggle = peak();
+    return heard;
+  });
+  await listening.close();
+  assert.ok(heard.landing > -40, `landing was quiet before the stop (${heard.landing.toFixed(1)} dB)`);
+  assert.ok(heard.afterOff < -100, `still heard after turning off (${heard.afterOff.toFixed(1)} dB)`);
+  assert.ok(heard.soundOff > -50, `sound-off wasn't heard (${heard.soundOff.toFixed(1)} dB)`);
+  // sound-off's room has rung out by then; landing would still be playing.
+  assert.ok(heard.afterToggle < -60, `still heard after the switch (${heard.afterToggle.toFixed(1)} dB)`);
+});
+
+test("a new volume reaches a sound already playing", async () => {
+  const listening = await listeningPage();
+  const [before, after] = await listening.evaluate(async () => {
+    const { playSound, configureSound } = window.woodnote;
+    playSound("landing");
+    await wait(500);
+    const before = peak();
+    configureSound({ volume: 0 });
+    await wait(300);
+    return [before, peak()];
+  });
+  await listening.close();
+  assert.ok(before > -40, `landing was quiet (${before.toFixed(1)} dB)`);
+  assert.ok(after < -100, `still heard at volume 0 (${after.toFixed(1)} dB)`);
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });
