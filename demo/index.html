@@ -17,33 +17,47 @@
     </script>
     <style>
       /*
-       * Parchment by day and a deep teal night, each with soft hues of its own: sage for anything
-       * that is on, one hue per group of sounds, and bars in the colour of the kit being played.
+       * Wood and water: warm linen by day and a deep lagoon at night. Lagoon teal marks anything
+       * that is on, each group of sounds has a hue of its own, and the kit being played colours the
+       * bars, the stage they sit on and the end of the headline.
        */
       :root {
-        --paper: #f4f1ea;
-        --paper-2: #ebe7dd;
-        --ink: #28302c;
-        --ink-2: #5b655f;
-        --line: #dbd6ca;
-        --accent: #4d7d63;
-        --focus: #3b6c94;
+        --paper: #f7f2e8;
+        --paper-2: #efe7d8;
+        --ink: #1d2b2d;
+        --ink-2: #53615f;
+        --line: #ddd3c1;
+        --accent: #1b6d67;
+        --on-accent: #f7f2e8;
+        --focus: #2a6aa6;
+        --stage-base: var(--paper-2);
+        --stage-mix: 16%;
         --bar-dim: 1;
-        --tint: 8%;
-        --edge: 32%;
-        --sage: #5e8b6f;
-        --lake: #4f7fa8;
-        --honey: #a87a2e;
-        --teal: #3f8a8a;
-        --clay: #b56a52;
-        --plum: #876a99;
-        --rose: #a95f78;
-        --slate: #66788f;
-        --olive: #7c8a3e;
+        --tint: 11%;
+        --edge: 36%;
+        /* how much of a group's hue goes into its text; the rest is ink, which keeps it readable */
+        --hue-ink: 72%;
+        --sage: #3f8553;
+        --lake: #3471ab;
+        --honey: #a87212;
+        --teal: #17807a;
+        --clay: #bd5634;
+        --plum: #8657a6;
+        --rose: #b24a76;
+        --slate: #536d8e;
+        --olive: #708325;
+        --code-key: #7d4c9e;
+        --code-string: #8c5410;
+        --code-call: #1b6d67;
+        --code-tag: #a9472a;
+        --code-attr: #2f68a0;
         /* the bars: rosewood for wood, sea glass, heather wool, cartridge blue */
         --wood-lo: #93603c;
         --wood: #b37a50;
         --wood-hi: #cf996c;
+        --kit-ink-day: #98512b;
+        --kit-ink-night: #ecb27e;
+        --kit-ink: var(--kit-ink-day);
         --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
         --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
         --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
@@ -53,61 +67,87 @@
         --wood-lo: #5f8f96;
         --wood: #86b3b7;
         --wood-hi: #b3d6d6;
+        --kit-ink-day: #276c75;
+        --kit-ink-night: #9fd6d8;
       }
       :root[data-kit="felt"] {
         --wood-lo: #84606f;
         --wood: #a3808f;
         --wood-hi: #c2a1ae;
+        --kit-ink-day: #84496a;
+        --kit-ink-night: #e0adc3;
       }
       :root[data-kit="chip"] {
         --wood-lo: #5b6b8f;
         --wood: #7a8bb0;
         --wood-hi: #9eaccc;
+        --kit-ink-day: #44599a;
+        --kit-ink-night: #b2c0f3;
       }
       /* The visitor's choice (the Dark switch) wins; without one, the system setting decides. */
       :root[data-theme="dark"] {
-        --paper: #152024;
-        --paper-2: #1d2a2f;
-        --ink: #e1e6e0;
-        --ink-2: #9fada8;
-        --line: #2b3a3f;
-        --accent: #8cc0a2;
-        --focus: #92bfe2;
-        --bar-dim: 0.86;
-        --tint: 14%;
-        --edge: 45%;
-        --sage: #8fbf9f;
-        --lake: #8ab5db;
-        --honey: #d6ae68;
-        --teal: #7cc3c0;
-        --clay: #df9a82;
-        --plum: #b9a0cb;
-        --rose: #d996ac;
-        --slate: #a3b3c8;
-        --olive: #b6c27a;
+        --paper: #0e1d21;
+        --paper-2: #15292e;
+        --ink: #e8ede6;
+        --ink-2: #9cb0ad;
+        --line: #243b41;
+        --accent: #74cdbf;
+        --on-accent: #0b1a1d;
+        --focus: #93c5ef;
+        --stage-base: #163238;
+        --stage-mix: 9%;
+        --bar-dim: 0.88;
+        --tint: 15%;
+        --edge: 46%;
+        --hue-ink: 78%;
+        --sage: #92d2a4;
+        --lake: #8ebff0;
+        --honey: #ebc171;
+        --teal: #76d2c6;
+        --clay: #f1a386;
+        --plum: #c7a7e6;
+        --rose: #efa2bf;
+        --slate: #a9bedb;
+        --olive: #c5d37d;
+        --code-key: #c7a7e6;
+        --code-string: #ebc171;
+        --code-call: #76d2c6;
+        --code-tag: #f1a386;
+        --code-attr: #8ebff0;
+        --kit-ink: var(--kit-ink-night);
         color-scheme: dark;
       }
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme="light"]) {
-          --paper: #152024;
-          --paper-2: #1d2a2f;
-          --ink: #e1e6e0;
-          --ink-2: #9fada8;
-          --line: #2b3a3f;
-          --accent: #8cc0a2;
-          --focus: #92bfe2;
-          --bar-dim: 0.86;
-          --tint: 14%;
-          --edge: 45%;
-          --sage: #8fbf9f;
-          --lake: #8ab5db;
-          --honey: #d6ae68;
-          --teal: #7cc3c0;
-          --clay: #df9a82;
-          --plum: #b9a0cb;
-          --rose: #d996ac;
-          --slate: #a3b3c8;
-          --olive: #b6c27a;
+          --paper: #0e1d21;
+          --paper-2: #15292e;
+          --ink: #e8ede6;
+          --ink-2: #9cb0ad;
+          --line: #243b41;
+          --accent: #74cdbf;
+          --on-accent: #0b1a1d;
+          --focus: #93c5ef;
+          --stage-base: #163238;
+          --stage-mix: 9%;
+          --bar-dim: 0.88;
+          --tint: 15%;
+          --edge: 46%;
+          --hue-ink: 78%;
+          --sage: #92d2a4;
+          --lake: #8ebff0;
+          --honey: #ebc171;
+          --teal: #76d2c6;
+          --clay: #f1a386;
+          --plum: #c7a7e6;
+          --rose: #efa2bf;
+          --slate: #a9bedb;
+          --olive: #c5d37d;
+          --code-key: #c7a7e6;
+          --code-string: #ebc171;
+          --code-call: #76d2c6;
+          --code-tag: #f1a386;
+          --code-attr: #8ebff0;
+          --kit-ink: var(--kit-ink-night);
           color-scheme: dark;
         }
       }
@@ -125,13 +165,17 @@
         margin: 0;
       }
       main {
-        max-width: 60rem;
+        max-width: 64rem;
         margin: 0 auto;
         padding: 2rem 1.25rem 5rem;
       }
       a {
         color: inherit;
         text-underline-offset: 0.2em;
+        text-decoration-color: color-mix(in srgb, var(--accent) 70%, transparent);
+      }
+      ::selection {
+        background: color-mix(in srgb, var(--accent) 30%, transparent);
       }
       :focus-visible {
         outline: 2px solid var(--focus);
@@ -142,6 +186,27 @@
       .mono {
         font-family: var(--mono);
         font-size: 0.875rem;
+      }
+      p > code {
+        padding: 0.0625rem 0.3125rem;
+        border-radius: 0.3125rem;
+        background: color-mix(in srgb, var(--ink) 8%, transparent);
+      }
+      /* Code colours */
+      .t-key {
+        color: var(--code-key);
+      }
+      .t-str {
+        color: var(--code-string);
+      }
+      .t-call {
+        color: var(--code-call);
+      }
+      .t-tag {
+        color: var(--code-tag);
+      }
+      .t-attr {
+        color: var(--code-attr);
       }
 
       /* Top bar */
@@ -181,6 +246,10 @@
         border-radius: 50%;
         background: var(--ink-2);
       }
+      .switch[aria-checked="true"] {
+        border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+        background: color-mix(in srgb, var(--accent) 12%, transparent);
+      }
       .switch[aria-checked="true"]::before {
         background: var(--accent);
       }
@@ -210,6 +279,10 @@
         letter-spacing: -0.015em;
         text-wrap: balance;
       }
+      .kit-ink {
+        color: var(--kit-ink);
+        transition: color 240ms ease;
+      }
       .lede {
         max-width: 34rem;
         margin: 1.25rem 0 1.75rem;
@@ -219,7 +292,7 @@
       .install {
         display: inline-flex;
         align-items: center;
-        gap: 0.25rem;
+        gap: 0.75rem;
         padding: 0.25rem 0.25rem 0.25rem 1rem;
         border: 1px solid var(--line);
         border-radius: 0.625rem;
@@ -236,8 +309,23 @@
       }
       .install button {
         padding: 0.375rem 0.75rem;
+        border-color: var(--accent);
         border-radius: 0.4375rem;
+        background: var(--accent);
+        color: var(--on-accent);
         font-size: 0.875rem;
+        font-weight: 500;
+      }
+
+      /* The stage: the instrument and its tuning, tinted by the kit being played */
+      .stage {
+        --stage: color-mix(in srgb, var(--wood) var(--stage-mix), var(--stage-base));
+        --stage-line: color-mix(in srgb, var(--wood) 26%, var(--line));
+        padding: 2.25rem 1.5rem 1.5rem;
+        border: 1px solid var(--stage-line);
+        border-radius: 1.25rem;
+        background: var(--stage);
+        transition: background-color 240ms ease, border-color 240ms ease;
       }
 
       /* The marimba */
@@ -245,6 +333,7 @@
         position: relative;
         display: flex;
         align-items: center;
+        justify-content: center;
         gap: 0.625rem;
         padding: 0 0.25rem;
       }
@@ -289,7 +378,7 @@
         height: 0.3125rem;
         margin-left: -0.15625rem;
         border-radius: 50%;
-        background: var(--paper);
+        background: var(--stage, var(--paper));
         opacity: 0.85;
       }
       .bar::before {
@@ -324,7 +413,7 @@
         gap: 0.625rem 1rem;
         margin-top: 1.75rem;
         padding-top: 1.5rem;
-        border-top: 1px solid var(--line);
+        border-top: 1px solid var(--stage-line, var(--line));
       }
       .tune-label {
         color: var(--ink-2);
@@ -333,6 +422,28 @@
       .tuning .sizes {
         flex-wrap: wrap;
         justify-self: start;
+      }
+      #kit button::before {
+        content: "";
+        display: inline-block;
+        width: 0.375rem;
+        height: 0.875rem;
+        margin-right: 0.5rem;
+        border-radius: 0.1875rem;
+        background: var(--swatch);
+        vertical-align: -0.125em;
+      }
+      #kit [value="wood"] {
+        --swatch: linear-gradient(90deg, #93603c, #cf996c);
+      }
+      #kit [value="glass"] {
+        --swatch: linear-gradient(90deg, #5f8f96, #b3d6d6);
+      }
+      #kit [value="felt"] {
+        --swatch: linear-gradient(90deg, #84606f, #c2a1ae);
+      }
+      #kit [value="chip"] {
+        --swatch: linear-gradient(90deg, #5b6b8f, #9eaccc);
       }
       .tuning select {
         padding: 0.375rem 0.5rem;
@@ -382,7 +493,7 @@
         color: var(--ink-2);
       }
       .heard b {
-        color: var(--ink);
+        color: color-mix(in srgb, var(--said, var(--ink)) var(--hue-ink), var(--ink));
         font-weight: 600;
       }
 
@@ -424,6 +535,7 @@
       .groups .chip {
         border-color: color-mix(in srgb, var(--hue) var(--edge), var(--line));
         background: color-mix(in srgb, var(--hue) var(--tint), var(--paper));
+        color: color-mix(in srgb, var(--hue) var(--hue-ink), var(--ink));
       }
       .groups .chip:hover {
         border-color: var(--hue);
@@ -442,6 +554,7 @@
         padding: 1.125rem;
         border: 1px solid var(--line);
         border-radius: 0.75rem;
+        background: color-mix(in srgb, var(--paper-2) 55%, var(--paper));
       }
       .cue h3 {
         margin: 0 0 0.25rem;
@@ -474,8 +587,9 @@
       }
       .tabs [aria-selected="true"],
       .sizes [aria-pressed="true"] {
-        background: var(--paper-2);
+        background: color-mix(in srgb, var(--accent) 16%, var(--paper));
         color: var(--ink);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
       }
       .demo-control {
         padding: 0.375rem 0.75rem;
@@ -569,18 +683,21 @@
         font-size: 0.875rem;
       }
 
-      /* Below this the text column beside the marimba is too narrow for the headline's two lines. */
-      @media (max-width: 52rem) {
+      /* Below this the text column beside the stage is too narrow for the headline's two lines. */
+      @media (max-width: 57rem) {
         .hero {
           grid-template-columns: 1fr;
           gap: 2.5rem;
           padding-top: 3rem;
         }
-        .marimba {
-          justify-content: center;
-        }
       }
       @media (max-width: 44rem) {
+        .stage {
+          margin: 0 -1.25rem;
+          padding-inline: 1.25rem;
+          border-inline: 0;
+          border-radius: 0;
+        }
         .bar {
           width: 2.375rem;
         }
@@ -600,7 +717,9 @@
       @media (prefers-reduced-motion: reduce) {
         html,
         .bar,
-        .chip {
+        .chip,
+        .stage,
+        .kit-ink {
           transition: none;
         }
         .bar.struck {
@@ -623,7 +742,7 @@
 
       <div class="hero">
         <div>
-          <h1>Interface sounds,<br /> all in one key.</h1>
+          <h1>Interface sounds,<br /> <span class="kit-ink">all in one key.</span></h1>
           <p class="lede">
             Wooden taps, marimba and music-box notes, made in the browser with the Web Audio API. Every tuned
             sound but <code>error</code> comes from one pentatonic scale, so any two of them sound right
@@ -635,7 +754,7 @@
             <button type="button" id="copy" data-sound="custom">Copy</button>
           </div>
         </div>
-        <div>
+        <div class="stage">
           <div class="marimba" role="group" aria-label="Seven notes of the scale" id="marimba">
             <button class="bar" style="--h: 10.5rem" data-sound="select" data-sound-step="0" aria-label="D"></button>
             <button class="bar" style="--h: 9.75rem" data-sound="select" data-sound-step="1" aria-label="E"></button>
@@ -678,7 +797,7 @@
               <button type="button" aria-pressed="false" value="suspended">Suspended</button>
             </div>
           </div>
-          <pre class="tuning-code"><code id="tuning-code">configureSound({ kit: "wood", key: "D", scale: "major" });</code></pre>
+          <pre class="tuning-code"><code id="tuning-code"><span class="t-call">configureSound</span>({ kit: <span class="t-str">"wood"</span>, key: <span class="t-str">"D"</span>, scale: <span class="t-str">"major"</span> });</code></pre>
         </div>
       </div>
 
@@ -783,22 +902,22 @@
         <div class="code-pair">
           <div>
             <h3>Any page</h3>
-            <pre><code>import { attachSounds, bindSoundToggle, playSound } from "woodnote";
+            <pre><code><span class="t-key">import</span> { attachSounds, bindSoundToggle, playSound } <span class="t-key">from</span> <span class="t-str">"woodnote"</span>;
 
-attachSounds();
-bindSoundToggle(document.querySelector("#sound"));
+<span class="t-call">attachSounds</span>();
+<span class="t-call">bindSoundToggle</span>(document.<span class="t-call">querySelector</span>(<span class="t-str">"#sound"</span>));
 
-form.addEventListener("submit", () =&gt; {
-  playSound("success");
+form.<span class="t-call">addEventListener</span>(<span class="t-str">"submit"</span>, () =&gt; {
+  <span class="t-call">playSound</span>(<span class="t-str">"success"</span>);
 });</code></pre>
           </div>
           <div>
             <h3>React</h3>
-            <pre><code>import { SoundToggle, useSoundCues } from "woodnote/react";
+            <pre><code><span class="t-key">import</span> { SoundToggle, useSoundCues } <span class="t-key">from</span> <span class="t-str">"woodnote/react"</span>;
 
-function App() {
-  useSoundCues();
-  return &lt;SoundToggle className="sound" /&gt;;
+<span class="t-key">function</span> <span class="t-call">App</span>() {
+  <span class="t-call">useSoundCues</span>();
+  <span class="t-key">return</span> &lt;<span class="t-tag">SoundToggle</span> <span class="t-attr">className</span>=<span class="t-str">"sound"</span> /&gt;;
 }</code></pre>
           </div>
         </div>
@@ -863,7 +982,12 @@ function App() {
       // Show which sound a press made. This reads the control before its own handler changes it,
       // as attachSounds does.
       const heard = document.getElementById("heard");
-      const say = (name) => (heard.textContent = name);
+      const HUE_OF = new Map(GROUPS.flatMap(([, names, hue]) => names.map((name) => [name, hue])));
+      const say = (name) => {
+        heard.textContent = name;
+        const hue = HUE_OF.get(name.split(",")[0]);
+        heard.style.setProperty("--said", hue ? `var(--${hue})` : "var(--ink)");
+      };
       const PRESSABLE = "a[href], button, [role='button'], [role='tab'], [role='switch'], summary";
       document.addEventListener(
         "pointerdown",
@@ -913,7 +1037,9 @@ function App() {
         configureSound(change);
         const { kit, key, scale } = getSoundConfig();
         document.documentElement.dataset.kit = kit;
-        tuningCode.textContent = `configureSound({ kit: "${kit}", key: "${key}", scale: "${scale}" });`;
+        const str = (value) => Object.assign(document.createElement("span"), { className: "t-str", textContent: `"${value}"` });
+        const call = Object.assign(document.createElement("span"), { className: "t-call", textContent: "configureSound" });
+        tuningCode.replaceChildren(call, "({ kit: ", str(kit), ", key: ", str(key), ", scale: ", str(scale), " });");
         nameBars();
         playSound("success");
         say("success");
