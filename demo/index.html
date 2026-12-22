@@ -407,8 +407,17 @@
         cursor: pointer;
       }
       input[type="radio"],
-      input[type="checkbox"] {
+      input[type="checkbox"],
+      input[type="range"] {
         accent-color: var(--wood);
+      }
+      .cue input[type="range"] {
+        width: 100%;
+        max-width: 16rem;
+        margin: 0;
+      }
+      .cue label {
+        font-size: 0.875rem;
       }
       textarea {
         width: 100%;
@@ -553,7 +562,7 @@
       <section aria-labelledby="every">
         <h2 id="every">Every sound</h2>
         <p class="section-lede">
-          31 sounds, each named for what happened. Play one with <code>playSound("copy")</code>. Each press
+          39 sounds, each named for what happened. Play one with <code>playSound("copy")</code>. Each press
           is a little different from the last, and sounds pan toward the side of the screen they came from.
         </p>
         <p class="heard" aria-live="polite">Last heard: <b id="heard">nothing yet</b></p>
@@ -611,10 +620,23 @@
             </fieldset>
           </div>
           <div class="cue">
+            <h3>A slider</h3>
+            <p><code>&lt;input type="range"&gt;</code> plays a note that climbs with it, once for each tenth of its range.</p>
+            <input type="range" min="0" max="100" value="30" aria-label="Example slider" />
+          </div>
+          <div class="cue">
+            <h3>Hover, if you want it</h3>
+            <p>
+              <code>attachSounds(document, { hover: true })</code> adds a faint sound as the mouse reaches a
+              control. It's off unless you ask.
+            </p>
+            <label><input type="checkbox" id="hover" /> Hear hovers on this page</label>
+          </div>
+          <div class="cue">
             <h3>Your own choice</h3>
             <p><code>data-sound</code> names a sound. Disabled controls stay quiet.</p>
             <button class="demo-control" data-sound="success">Save</button>
-            <button class="demo-control" data-sound="error">Delete</button>
+            <button class="demo-control" data-sound="delete">Delete</button>
             <button class="demo-control" disabled>Disabled</button>
           </div>
         </div>
@@ -677,13 +699,16 @@ function App() {
         isSoundEnabled,
         onSoundChange,
         playSound,
+        slideStep,
         toggleSound,
       } from "../dist/index.js";
 
       const GROUPS = [
-        ["Presses", ["tap", "select", "deselect", "expand", "collapse"]],
+        ["Presses", ["tap", "hover", "select", "deselect", "slide", "expand", "collapse"]],
         ["Movement", ["open", "close", "next", "prev", "grab", "drop", "page-out", "page-in"]],
-        ["Feedback", ["success", "copy", "notice", "error", "complete", "added"]],
+        ["Feedback", ["success", "copy", "notice", "warning", "error", "complete", "added", "like"]],
+        ["Messages", ["send", "receive"]],
+        ["Editing", ["delete", "undo"]],
         ["Settings", ["theme-dark", "theme-light", "sound-on", "sound-off"]],
         ["Media", ["play", "pause", "record"]],
         ["Typing", ["key", "key-miss", "key-space", "key-back"]],
@@ -710,7 +735,12 @@ function App() {
         groups.append(group);
       }
 
-      attachSounds();
+      // Hover sounds are opt-in, so the checkbox below attaches again with them on or off.
+      let detach = attachSounds();
+      document.getElementById("hover").addEventListener("change", (event) => {
+        detach();
+        detach = attachSounds(document, { hover: event.target.checked });
+      });
 
       // Show which sound a press made. This reads the control before its own handler changes it,
       // as attachSounds does.
@@ -731,6 +761,9 @@ function App() {
         const input = event.target;
         if (input.type === "radio") say("select");
         if (input.type === "checkbox") say(input.checked ? "select" : "deselect");
+      });
+      document.addEventListener("input", (event) => {
+        if (event.target.type === "range") say(`slide, step ${slideStep(event.target)}`);
       });
 
       // The marimba bars dip when struck.
