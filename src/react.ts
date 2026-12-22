@@ -1,4 +1,13 @@
-import { useEffect, useSyncExternalStore, type RefObject } from "react";
+import {
+  createElement,
+  forwardRef,
+  useEffect,
+  useSyncExternalStore,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  type RefObject,
+  type SVGProps,
+} from "react";
 import { attachSounds, type AttachOptions } from "./attach.js";
 import { isSoundEnabled, onSoundChange } from "./settings.js";
 import { toggleSound } from "./sounds.js";
@@ -22,3 +31,83 @@ export function useSoundEnabled(): [on: boolean, toggle: () => boolean] {
   const on = useSyncExternalStore(onSoundChange, isSoundEnabled, () => true);
   return [on, toggleSound];
 }
+
+/** A speaker, with sound waves when `on` and a cross when not. It takes the text colour and size. */
+export function SoundIcon({ on, style, ...rest }: { on: boolean } & SVGProps<SVGSVGElement>) {
+  return createElement(
+    "svg",
+    {
+      viewBox: "0 0 16 16",
+      width: "1em",
+      height: "1em",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.4,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": true,
+      focusable: "false",
+      style: { verticalAlign: "-0.125em", ...style },
+      ...rest,
+    },
+    createElement("path", { d: "M2.5 6h2l3.5-3v10l-3.5-3h-2z", fill: "currentColor" }),
+    on
+      ? [
+          createElement("path", { key: "near", d: "M10.5 5.75a3 3 0 0 1 0 4.5" }),
+          createElement("path", { key: "far", d: "M12.5 3.75a6 6 0 0 1 0 8.5" }),
+        ]
+      : createElement("path", { d: "M10.75 6.25l3.5 3.5m0-3.5l-3.5 3.5" })
+  );
+}
+
+export interface SoundToggleProps
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "onChange" | "role" | "type" | "aria-checked"> {
+  /** What the switch is called, shown beside the icon. Default `"Sound"`. */
+  label?: string;
+  /** Show only the icon; `label` becomes the switch's `aria-label`. */
+  iconOnly?: boolean;
+  /** Content in place of the icon and label: a node, or a function of whether sound is on. */
+  children?: ReactNode | ((on: boolean) => ReactNode);
+  /** Called with the new setting after each press. */
+  onChange?: (on: boolean) => void;
+}
+
+/**
+ * A ready-made sound switch: a `<button role="switch">` whose `aria-checked` follows the setting, and
+ * whose press turns sound on or off with `sound-on` or `sound-off`. It has no styles of its own; pass a
+ * `className` and style `[aria-checked="true"]`. `useSoundCues` leaves it alone, so a press is heard
+ * once. Calling `event.preventDefault()` in your `onClick` keeps the setting as it is.
+ */
+export const SoundToggle = forwardRef<HTMLButtonElement, SoundToggleProps>(function SoundToggle(
+  { label = "Sound", iconOnly = false, children, onChange, onClick, ...rest },
+  ref
+) {
+  const [on, toggle] = useSoundEnabled();
+  const content =
+    typeof children === "function"
+      ? children(on)
+      : (children ?? [
+          createElement(SoundIcon, { key: "icon", on }),
+          iconOnly ? null : createElement("span", { key: "label" }, " ", label),
+        ]);
+  return createElement(
+    "button",
+    {
+      ...rest,
+      ref,
+      type: "button",
+      role: "switch",
+      "aria-checked": on,
+      "aria-label": iconOnly ? label : rest["aria-label"],
+      "data-sound": "custom",
+      onClick: (event: Parameters<NonNullable<typeof onClick>>[0]) => {
+        onClick?.(event);
+        if (event.defaultPrevented) return;
+        // Toggled first: an optional call would skip toggle() along with onChange when there is none.
+        const next = toggle();
+        onChange?.(next);
+      },
+    },
+    content
+  );
+});
