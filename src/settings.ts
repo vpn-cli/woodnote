@@ -1,15 +1,54 @@
-// Whether sounds play, how loud they are, and where the visitor's choice is remembered.
-// Sounds are on until the visitor turns them off.
+// Whether sounds play, how loud they are, how they are tuned and where the visitor's choice is
+// remembered. Sounds are on until the visitor turns them off.
+
+/** The instruments a kit plays its sounds on. */
+export const KIT_NAMES = ["wood", "glass", "felt", "chip"] as const;
+export type KitName = (typeof KIT_NAMES)[number];
+
+/** Every key, with both spellings of the black keys. */
+export const KEY_NAMES = [
+  "C",
+  "C#",
+  "Db",
+  "D",
+  "D#",
+  "Eb",
+  "E",
+  "F",
+  "F#",
+  "Gb",
+  "G",
+  "G#",
+  "Ab",
+  "A",
+  "A#",
+  "Bb",
+  "B",
+] as const;
+export type KeyName = (typeof KEY_NAMES)[number];
+
+/** Five-note scales only, so any two sounds, together or one after the other, still agree. */
+export const SCALE_NAMES = ["major", "minor", "suspended"] as const;
+export type ScaleName = (typeof SCALE_NAMES)[number];
 
 export interface SoundConfig {
   /** The localStorage key that remembers the visitor's choice. `null` remembers nothing. Default `"woodnote"`. */
   storageKey?: string | null;
   /** Overall loudness, from 0 to 1. Default 1. */
   volume?: number;
+  /** The instruments: `"wood"` (default), `"glass"`, `"felt"` or `"chip"`. */
+  kit?: KitName;
+  /** The key every tuned sound is in. Default `"D"`. */
+  key?: KeyName;
+  /** `"major"` (default), `"minor"` or `"suspended"`, all pentatonic. */
+  scale?: ScaleName;
 }
 
 let storageKey: string | null = "woodnote";
 let volume = 1;
+let kit: KitName = "wood";
+let key: KeyName = "D";
+let scale: ScaleName = "major";
 // Read from storage the first time it is needed, so a sound played before any setup still
 // respects the visitor's choice.
 let enabled: boolean | null = null;
@@ -25,8 +64,18 @@ function announce(on: boolean) {
   for (const listener of listeners) listener(on);
 }
 
+/** A sound setting is never worth breaking a page over: an unknown value is reported and skipped. */
+function pick<T extends string>(what: string, value: unknown, allowed: readonly T[], current: T): T {
+  if ((allowed as readonly unknown[]).includes(value)) return value as T;
+  console.warn(`woodnote: unknown ${what} ${JSON.stringify(value)}, keeping "${current}". Use one of: ${allowed.join(", ")}.`);
+  return current;
+}
+
 export function configureSound(config: SoundConfig) {
-  if (config.volume !== undefined) volume = Math.min(1, Math.max(0, config.volume));
+  if (config.volume !== undefined) volume = Math.min(1, Math.max(0, Number(config.volume) || 0));
+  if (config.kit !== undefined) kit = pick("kit", config.kit, KIT_NAMES, kit);
+  if (config.key !== undefined) key = pick("key", config.key, KEY_NAMES, key);
+  if (config.scale !== undefined) scale = pick("scale", config.scale, SCALE_NAMES, scale);
   if (config.storageKey !== undefined && config.storageKey !== storageKey) {
     const before = enabled === null ? null : isSoundEnabled();
     storageKey = config.storageKey;
@@ -35,8 +84,9 @@ export function configureSound(config: SoundConfig) {
   }
 }
 
-export function getVolume() {
-  return volume;
+/** The settings in use now. */
+export function getSoundConfig(): Required<SoundConfig> {
+  return { storageKey, volume, kit, key, scale };
 }
 
 export function isSoundEnabled(): boolean {

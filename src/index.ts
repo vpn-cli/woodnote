@@ -10,8 +10,17 @@ export {
   renderSound,
 } from "./sounds.js";
 export type { SoundName, SoundOptions } from "./sounds.js";
-export { configureSound, isSoundEnabled, setSoundEnabled, onSoundChange } from "./settings.js";
-export type { SoundConfig } from "./settings.js";
+export {
+  configureSound,
+  getSoundConfig,
+  isSoundEnabled,
+  setSoundEnabled,
+  onSoundChange,
+  KIT_NAMES,
+  KEY_NAMES,
+  SCALE_NAMES,
+} from "./settings.js";
+export type { SoundConfig, KitName, KeyName, ScaleName } from "./settings.js";
 export { attachSounds } from "./attach.js";
 export { cueFor } from "./cues.js";
 export type { Cue } from "./cues.js";

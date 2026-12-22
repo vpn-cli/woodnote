@@ -4,7 +4,10 @@
 // other, agree. Notes are a soft wooden bar (a mallet) or a music-box tine, movement is filtered
 // air, and everything plays in one small room, so a whole interface sounds like a single instrument.
 
-import { getVolume, isSoundEnabled, setSoundEnabled } from "./settings.js";
+import { KITS } from "./kits.js";
+import { getSoundConfig, isSoundEnabled, setSoundEnabled } from "./settings.js";
+import { MASTER, air, blip, buildEngine, drift, swish, voice, type Engine, type Light } from "./synth.js";
+import { note, offKey } from "./tuning.js";
 
 export const SOUND_NAMES = [
   "tap", // any press: a soft wooden tick
@@ -55,341 +58,26 @@ export function isSoundName(value: string): value is SoundName {
   return (SOUND_NAMES as readonly string[]).includes(value);
 }
 
-/* Tuning */
 
-const D4 = 293.66;
-const PENTATONIC = [0, 2, 4, 7, 9];
+/* Instruments: the kit in use decides what each one sounds like */
 
-/** The nth note of D major pentatonic counted from D4: 5 is D5, -5 is D3. */
-function note(n: number) {
-  const octave = Math.floor(n / 5);
-  const degree = ((n % 5) + 5) % 5;
-  return D4 * Math.pow(2, octave + PENTATONIC[degree] / 12);
-}
-
-/** A little drift, so a sound heard twenty times in a row is never quite the same twice. */
-const drift = (amount: number) => 1 + (Math.random() * 2 - 1) * amount;
-
-/* Engine */
-
-/** The level at full volume, under the limiter's make-up gain. */
-const MASTER = 0.68;
-
-interface Engine {
-  ctx: BaseAudioContext;
-  master: GainNode;
-  dry: AudioNode;
-  room: AudioNode;
-  noise: AudioBuffer;
-}
-
-function whiteNoise(ctx: BaseAudioContext) {
-  const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  return buffer;
-}
-
-/** A small, warm room: stereo noise that fades out and darkens as it fades. */
-function roomImpulse(ctx: BaseAudioContext, seconds: number) {
-  const rate = ctx.sampleRate;
-  const length = Math.floor(rate * seconds);
-  const impulse = ctx.createBuffer(2, length, rate);
-  const preDelay = Math.floor(rate * 0.012);
-  for (let channel = 0; channel < 2; channel++) {
-    const data = impulse.getChannelData(channel);
-    let low = 0;
-    for (let i = preDelay; i < length; i++) {
-      const t = i / length;
-      const smoothing = 0.2 + 0.7 * t;
-      low = low * smoothing + (Math.random() * 2 - 1) * (1 - smoothing);
-      data[i] = low * Math.pow(1 - t, 2.6);
-    }
-  }
-  return impulse;
-}
-
-function buildEngine(ctx: BaseAudioContext): Engine {
-  // A limiter, so a burst of quick presses never gets loud. Its automatic make-up gain is
-  // taken back by the master level.
-  const limiter = ctx.createDynamicsCompressor();
-  limiter.threshold.value = -6;
-  limiter.knee.value = 6;
-  limiter.ratio.value = 12;
-  limiter.attack.value = 0.002;
-  limiter.release.value = 0.1;
-  const master = ctx.createGain();
-  master.gain.value = MASTER * getVolume();
-  limiter.connect(master).connect(ctx.destination);
-
-  const dry = ctx.createGain();
-  dry.connect(limiter);
-
-  const reverb = ctx.createConvolver();
-  reverb.buffer = roomImpulse(ctx, 1.8);
-  const darken = ctx.createBiquadFilter();
-  darken.type = "lowpass";
-  darken.frequency.value = 5200;
-  const room = ctx.createGain();
-  room.connect(reverb).connect(darken).connect(limiter);
-
-  return { ctx, master, dry, room, noise: whiteNoise(ctx) };
-}
-
-/** One sound's way out: placed left or right, with some of it sent to the room. */
-function voice(e: Engine, pan: number, room: number): AudioNode {
-  const input = e.ctx.createGain();
-  let tail: AudioNode = input;
-  if (pan !== 0 && typeof e.ctx.createStereoPanner === "function") {
-    const panner = e.ctx.createStereoPanner();
-    panner.pan.value = pan;
-    input.connect(panner);
-    tail = panner;
-  }
-  tail.connect(e.dry);
-  if (room > 0) {
-    const send = e.ctx.createGain();
-    send.gain.value = room;
-    tail.connect(send).connect(e.room);
-  }
-  return input;
-}
-
-/* Instruments */
-
-function envelope(param: AudioParam, at: number, peak: number, attack: number, decay: number) {
-  param.setValueAtTime(0, at);
-  param.linearRampToValueAtTime(peak, at + attack);
-  param.setTargetAtTime(0, at + attack, decay / 5);
-}
-
-/** A rise to a peak and a fall back to silence, as a gain curve. */
-function swell(peak: number, level: number) {
-  const curve = new Float32Array(48);
-  for (let i = 0; i < curve.length; i++) {
-    const t = i / (curve.length - 1);
-    const shape =
-      t < peak
-        ? Math.sin(((t / peak) * Math.PI) / 2)
-        : Math.cos((((t - peak) / (1 - peak)) * Math.PI) / 2);
-    curve[i] = level * shape * shape;
-  }
-  return curve;
-}
-
-function tone(
+const mallet = (e: Engine, out: AudioNode, at: number, freq: number, level: number, decay?: number) =>
+  e.kit.mallet(e, out, at, freq, level, decay);
+const chime = (
   e: Engine,
   out: AudioNode,
   at: number,
   freq: number,
   level: number,
-  decay: number,
-  glideTo?: number
-) {
-  const osc = e.ctx.createOscillator();
-  osc.frequency.setValueAtTime(freq, at);
-  if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, at + decay);
-  const amp = e.ctx.createGain();
-  amp.gain.value = 0;
-  envelope(amp.gain, at, level, 0.003, decay);
-  osc.connect(amp).connect(out);
-  osc.start(at);
-  osc.stop(at + decay * 1.25 + 0.01);
-}
-
-/** A short breath of filtered noise: a tick, a click, a key. */
-function air(
-  e: Engine,
-  out: AudioNode,
-  at: number,
-  freq: number,
-  q: number,
-  length: number,
-  level: number
-) {
-  const source = e.ctx.createBufferSource();
-  source.buffer = e.noise;
-  const filter = e.ctx.createBiquadFilter();
-  filter.type = "bandpass";
-  filter.frequency.value = freq;
-  filter.Q.value = q;
-  const amp = e.ctx.createGain();
-  amp.gain.value = 0;
-  envelope(amp.gain, at, level, 0.001, length);
-  source.connect(filter).connect(amp).connect(out);
-  source.start(at, Math.random() * 0.8, length * 1.3);
-}
-
-interface Sweep {
-  from: number;
-  to: number;
-  length: number;
-  level: number;
-  q?: number;
-  peak?: number;
-  pan?: [number, number];
-}
-
-/** Air moving past: noise through a band-pass that sweeps while it swells and falls away. */
-function swish(e: Engine, out: AudioNode, at: number, { from, to, length, level, q = 0.8, peak = 0.5, pan }: Sweep) {
-  const source = e.ctx.createBufferSource();
-  source.buffer = e.noise;
-  source.loop = true;
-  const filter = e.ctx.createBiquadFilter();
-  filter.type = "bandpass";
-  filter.Q.value = q;
-  filter.frequency.setValueAtTime(from, at);
-  filter.frequency.exponentialRampToValueAtTime(to, at + length);
-  const amp = e.ctx.createGain();
-  amp.gain.value = 0;
-  amp.gain.setValueCurveAtTime(swell(peak, level), at, length);
-  source.connect(filter).connect(amp);
-  let tail: AudioNode = amp;
-  if (pan && typeof e.ctx.createStereoPanner === "function") {
-    const panner = e.ctx.createStereoPanner();
-    panner.pan.setValueAtTime(pan[0], at);
-    panner.pan.linearRampToValueAtTime(pan[1], at + length);
-    amp.connect(panner);
-    tail = panner;
-  }
-  tail.connect(out);
-  source.start(at, Math.random() * 0.5);
-  source.stop(at + length + 0.02);
-}
-
-/** A struck wooden bar: a round note, a faint ring two octaves up and the felt of the mallet. */
-function mallet(e: Engine, out: AudioNode, at: number, freq: number, level: number, decay = 0.4) {
-  const f = freq * drift(0.002);
-  tone(e, out, at, f, level, decay);
-  tone(e, out, at, f * 3.99, level * 0.14, decay * 0.2);
-  air(e, out, at, Math.min(f * 5, 7000), 1.4, 0.012, level * 0.6);
-}
-
-/** A music-box tine: bright at the strike, pure as it rings. */
-function chime(e: Engine, out: AudioNode, at: number, freq: number, level: number, decay = 1.2, ratio = 4, brightness = 1.4) {
-  const carrier = e.ctx.createOscillator();
-  carrier.frequency.value = freq;
-  const modulator = e.ctx.createOscillator();
-  modulator.frequency.value = freq * ratio;
-  const depth = e.ctx.createGain();
-  depth.gain.setValueAtTime(freq * brightness, at);
-  depth.gain.setTargetAtTime(0, at, decay / 8);
-  modulator.connect(depth).connect(carrier.frequency);
-  const amp = e.ctx.createGain();
-  amp.gain.value = 0;
-  envelope(amp.gain, at, level, 0.002, decay);
-  carrier.connect(amp).connect(out);
-  const end = at + decay * 1.25 + 0.01;
-  carrier.start(at);
-  modulator.start(at);
-  carrier.stop(end);
-  modulator.stop(end);
-}
-
-interface Light {
-  length: number;
-  level: number;
-  from: number;
-  to: number;
-  peak?: number;
-}
-
-/** A held chord under a filter that opens or closes, like the light changing in a room. */
-function glow(e: Engine, out: AudioNode, at: number, freqs: number[], { length, level, from, to, peak = 0.4 }: Light) {
-  const filter = e.ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.Q.value = 0.5;
-  filter.frequency.setValueAtTime(from, at);
-  filter.frequency.exponentialRampToValueAtTime(to, at + length);
-  const amp = e.ctx.createGain();
-  amp.gain.value = 0;
-  amp.gain.setValueCurveAtTime(swell(peak, level), at, length);
-  filter.connect(amp).connect(out);
-  for (const freq of freqs) {
-    for (const cents of [-7, 7]) {
-      const osc = e.ctx.createOscillator();
-      osc.type = "triangle";
-      osc.frequency.value = freq;
-      osc.detune.value = cents;
-      osc.connect(filter);
-      osc.start(at);
-      osc.stop(at + length + 0.02);
-    }
-  }
-}
-
-/** A path to `out` placed left or right of centre. */
-function placed(e: Engine, out: AudioNode, pan: number): AudioNode {
-  if (pan === 0 || typeof e.ctx.createStereoPanner !== "function") return out;
-  const panner = e.ctx.createStereoPanner();
-  panner.pan.value = pan;
-  panner.connect(out);
-  return panner;
-}
-
-/**
- * A marimba bar with a deep resonator, under a soft yarn mallet, kept clean. The strike is clear and
- * falls away quickly, the overtone two octaves up gives it its wood and fades first, and what is left is
- * the pure fundamental, held long by the tube under the bar. Low bars ring longest and sit to the left,
- * as if heard from the player's side. `linger` lets a note ring on.
- */
-function marimba(e: Engine, out: AudioNode, at: number, freq: number, level: number, pan?: number, linger = 1) {
-  const f = freq * drift(0.0015);
-  const ring = 4 * Math.pow(587.33 / f, 0.25) * linger; // D5 rings for 4s, D3 for 5.7s
-  const side = placed(e, out, pan ?? Math.max(-0.3, Math.min(0.3, Math.log2(f / D4) * 0.2)));
-
-  const bar = e.ctx.createOscillator();
-  bar.frequency.value = f;
-  const strike = e.ctx.createGain();
-  strike.gain.value = 0;
-  envelope(strike.gain, at, level * 0.75, 0.004, ring * 0.3);
-  const tube = e.ctx.createGain();
-  tube.gain.value = 0;
-  envelope(tube.gain, at, level * 0.42, 0.05, ring);
-  bar.connect(strike).connect(side);
-  bar.connect(tube).connect(side);
-  bar.start(at);
-  bar.stop(at + ring * 1.25 + 0.05);
-
-  tone(e, side, at, f * 3.99, level * 0.12, Math.min(ring * 0.18, 0.9));
-  air(e, side, at, Math.min(f * 1.5, 1800), 0.8, 0.014, level * 0.18);
-}
-
-/**
- * A deep, soft swell of bass. A low note settles onto its pitch, bright for a moment and then only
- * warm, as a filter closes over its harmonics: those harmonics are what a laptop or a phone can play,
- * so the bass is still heard there. An octave under it is for headphones and bigger speakers.
- */
-function bloom(e: Engine, out: AudioNode, at: number, freq: number, level: number, length: number) {
-  const real = new Float32Array([0, 0, 0, 0, 0]);
-  const imag = new Float32Array([0, 1, 0.22, 0.06, 0]);
-  const body = e.ctx.createOscillator();
-  body.setPeriodicWave(e.ctx.createPeriodicWave(real, imag));
-  body.frequency.setValueAtTime(freq * 1.03, at);
-  body.frequency.exponentialRampToValueAtTime(freq, at + 0.2);
-  const warmth = e.ctx.createBiquadFilter();
-  warmth.type = "lowpass";
-  warmth.Q.value = 0.4;
-  warmth.frequency.setValueAtTime(800, at);
-  warmth.frequency.exponentialRampToValueAtTime(140, at + 1.4);
-  const amp = e.ctx.createGain();
-  amp.gain.value = 0;
-  envelope(amp.gain, at, level, 0.05, length);
-  body.connect(warmth).connect(amp).connect(out);
-
-  const sub = e.ctx.createOscillator();
-  sub.frequency.value = freq / 2;
-  const subAmp = e.ctx.createGain();
-  subAmp.gain.value = 0;
-  envelope(subAmp.gain, at, level * 0.55, 0.14, length * 1.1);
-  sub.connect(subAmp).connect(out);
-
-  const end = at + length * 1.4;
-  body.start(at);
-  sub.start(at);
-  body.stop(end);
-  sub.stop(end);
-}
+  decay?: number,
+  ratio?: number,
+  brightness?: number
+) => e.kit.chime(e, out, at, freq, level, decay, ratio, brightness);
+const marimba = (e: Engine, out: AudioNode, at: number, freq: number, level: number, pan?: number, linger?: number) =>
+  e.kit.marimba(e, out, at, freq, level, pan, linger);
+const bloom = (e: Engine, out: AudioNode, at: number, freq: number, level: number, length: number) =>
+  e.kit.bloom(e, out, at, freq, level, length);
+const glow = (e: Engine, out: AudioNode, at: number, freqs: number[], light: Light) => e.kit.glow(e, out, at, freqs, light);
 
 /** A touch late or early and a touch soft or firm, the way a player's hands are. */
 const human = (at: number, level: number): [number, number] => [at + (Math.random() - 0.5) * 0.016, level * drift(0.06)];
@@ -413,7 +101,7 @@ const RECIPES: Record<SoundName, Recipe> = {
     room: 0.05,
     play: (e, out, at) => {
       air(e, out, at, 2300 * drift(0.1), 2.6, 0.016, 0.34 * drift(0.12));
-      tone(e, out, at, 1250 * drift(0.05), 0.028, 0.022, 760);
+      blip(e, out, at, 1250 * drift(0.05), 0.028, 0.022, 760);
     },
   },
   select: {
@@ -564,9 +252,9 @@ const RECIPES: Record<SoundName, Recipe> = {
   error: {
     room: 0.1,
     play: (e, out, at) => {
-      // F4 and E♭4 sit outside the scale on purpose: the one sound that should not resolve.
-      mallet(e, out, at, 349.23, 0.09, 0.2);
-      mallet(e, out, at + 0.11, 311.13, 0.09, 0.4);
+      // Two notes outside the scale on purpose (F and E♭ in D major): the one sound that should not resolve.
+      mallet(e, out, at, offKey(0), 0.09, 0.2);
+      mallet(e, out, at + 0.11, offKey(1), 0.09, 0.4);
     },
   },
   grab: {
@@ -579,7 +267,7 @@ const RECIPES: Record<SoundName, Recipe> = {
   drop: {
     room: 0.08,
     play: (e, out, at) => {
-      tone(e, out, at, 170, 0.1, 0.08, 105);
+      blip(e, out, at, 170, 0.1, 0.08, 105);
       air(e, out, at + 0.005, 900, 0.9, 0.05, 0.14);
     },
   },
@@ -587,21 +275,21 @@ const RECIPES: Record<SoundName, Recipe> = {
     room: 0.03,
     play: (e, out, at) => {
       air(e, out, at, 1500 * drift(0.15), 1.3, 0.02, 0.26 * drift(0.15));
-      tone(e, out, at, 330 * drift(0.06), 0.045, 0.03, 190);
+      blip(e, out, at, 330 * drift(0.06), 0.045, 0.03, 190);
     },
   },
   "key-miss": {
     room: 0.03,
     play: (e, out, at) => {
       air(e, out, at, 700 * drift(0.1), 1, 0.028, 0.26);
-      tone(e, out, at, 150, 0.08, 0.05, 95);
+      blip(e, out, at, 150, 0.08, 0.05, 95);
     },
   },
   "key-space": {
     room: 0.04,
     play: (e, out, at) => {
       air(e, out, at, 1000 * drift(0.1), 1.1, 0.03, 0.3);
-      tone(e, out, at, 230, 0.06, 0.045, 130);
+      blip(e, out, at, 230, 0.06, 0.045, 130);
     },
   },
   "key-back": {
@@ -674,7 +362,7 @@ const RECIPES: Record<SoundName, Recipe> = {
 function perform(e: Engine, name: SoundName, at: number, { x, step = 0 }: SoundOptions) {
   const recipe = RECIPES[name];
   const pan = x === undefined ? 0 : (Math.min(1, Math.max(0, x)) * 2 - 1) * 0.5;
-  recipe.play(e, voice(e, pan, recipe.room), at, Math.max(0, Math.round(step)));
+  recipe.play(e, voice(e, pan, recipe.room * e.kit.room.send), at, Math.max(0, Math.round(step)));
 }
 
 /* Playing */
@@ -682,21 +370,31 @@ function perform(e: Engine, name: SoundName, at: number, { x, step = 0 }: SoundO
 let engine: Engine | null = null;
 const lastPlayed = new Map<SoundName, number>();
 
-/** The engine, built on first use. `wake` asks the browser to start audio, which only works in a gesture. */
+const level = () => MASTER * getSoundConfig().volume;
+
+/**
+ * The engine, built on first use and rebuilt, on the same audio context, when the kit changes.
+ * `wake` asks the browser to start audio, which only works in a gesture.
+ */
 function liveEngine(wake = true): Engine | null {
   if (typeof window === "undefined") return null;
+  const kit = KITS[getSoundConfig().kit];
   if (!engine) {
     const Ctor =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
     try {
-      engine = buildEngine(new Ctor({ latencyHint: "interactive" }));
+      engine = buildEngine(new Ctor({ latencyHint: "interactive" }), kit, level());
     } catch {
       return null;
     }
+  } else if (engine.kit !== kit) {
+    // Sounds still ringing in the old kit's room are cut off with it.
+    engine.master.disconnect();
+    engine = buildEngine(engine.ctx, kit, level());
   }
-  engine.master.gain.value = MASTER * getVolume();
+  engine.master.gain.value = level();
   const ctx = engine.ctx as AudioContext;
   if (wake && ctx.state !== "running") void ctx.resume().catch(() => {});
   return engine;
@@ -774,6 +472,6 @@ export function toggleSound(): boolean {
 export function renderSound(name: SoundName, options: SoundOptions = {}, seconds = 2.5) {
   const rate = 44100;
   const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
-  perform(buildEngine(ctx), name, 0.01, options);
+  perform(buildEngine(ctx, KITS[getSoundConfig().kit], level()), name, 0.01, options);
   return ctx.startRendering();
 }
