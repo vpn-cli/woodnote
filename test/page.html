@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>woodnote test page</title>
+  </head>
+  <body>
+    <button id="press">Press</button>
+    <script type="module">
+      import * as woodnote from "/dist/index.js";
+      woodnote.configureSound({ storageKey: null });
+      woodnote.attachSounds();
+      window.woodnote = woodnote;
+    </script>
+  </body>
+</html>
