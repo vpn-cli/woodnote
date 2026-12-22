@@ -211,7 +211,17 @@ playSound(coin);
 
 `room` is how much of the sound rings in the room, from 0 to 1. Woodnote's own sounds use from 0.02 for `hover` to 0.34 for `added`, and the default is 0.15.
 
-Giving a built-in name replaces that sound everywhere: `defineSound("tap", ...)` changes every press `attachSounds` hears. Defining a name again replaces it too. `"none"` and `"custom"` can't be used, since they already mean something to `data-sound`. In TypeScript, play a sound through the name `defineSound` returns, `playSound(coin)`, so a mistyped name is still caught.
+Giving a built-in name replaces that sound everywhere: `defineSound("tap", ...)` changes every press `attachSounds` hears. Defining a name again replaces it too. `"none"` and `"custom"` can't be used, since they already mean something to `data-sound`. In TypeScript, add the names of your sounds to `CustomSounds`, and `playSound("coin")` and `data-sound="coin"` are checked like the built-in ones, so a mistyped name is caught:
+
+```ts
+declare module "woodnote" {
+  interface CustomSounds {
+    coin: true;
+  }
+}
+```
+
+The name `defineSound` returns works too, without that: `playSound(coin)`. With `woodnote/react` loaded, `data-sound` in JSX takes only a sound's name, `"none"` or `"custom"`.
 
 A sound of your own can't break the page. If it throws, for instance because an instrument got a note's place (`mallet(5)`) where a frequency goes, the error is reported with `console.error` and the page carries on. Playing a name that doesn't exist is reported with `console.warn`.
 

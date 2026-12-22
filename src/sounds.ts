@@ -55,8 +55,22 @@ export const SOUND_NAMES = [
 
 export type SoundName = (typeof SOUND_NAMES)[number];
 
-/** Any sound that can be played: a built-in one, or one made with `defineSound`. */
-export type PlayableSound = SoundName | DefinedSound;
+/**
+ * The names of your own sounds, for TypeScript. Add them by declaration merging, and `playSound("coin")`
+ * and `data-sound="coin"` are checked like the built-in names:
+ *
+ * ```ts
+ * declare module "woodnote" {
+ *   interface CustomSounds {
+ *     coin: true;
+ *   }
+ * }
+ * ```
+ */
+export interface CustomSounds {}
+
+/** Any sound that can be played: a built-in one, one named in `CustomSounds`, or one `defineSound` returned. */
+export type PlayableSound = SoundName | DefinedSound | Extract<keyof CustomSounds, string>;
 
 export interface SoundOptions {
   /** Where it happened across the screen, from 0 at the left edge to 1 at the right. */

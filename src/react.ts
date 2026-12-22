@@ -16,7 +16,18 @@ import { attachSounds, type AttachOptions } from "./attach.js";
 import { getSoundConfig, isSoundEnabled, onSoundChange } from "./settings.js";
 
 const serverSnapshot = () => getSoundConfig().defaultOn;
-import { toggleSound } from "./sounds.js";
+import { toggleSound, type PlayableSound } from "./sounds.js";
+
+declare module "react" {
+  // The names must match React's own declaration to merge with it.
+  interface HTMLAttributes<T> {
+    /**
+     * The sound woodnote plays when this is pressed: a sound's name, `"none"` for silence here and
+     * inside, or `"custom"` for a control that plays its own. Names from `CustomSounds` are accepted.
+     */
+    "data-sound"?: PlayableSound | "none" | "custom" | undefined;
+  }
+}
 
 /**
  * Plays a fitting sound for every press on the page while the component is mounted, or only for
