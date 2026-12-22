@@ -75,3 +75,12 @@ export function radioStep(input: HTMLInputElement) {
   );
   return Math.max(0, radios.indexOf(input));
 }
+
+/** Where a slider's value sits in its range, from 0 at its lowest to 10 at its highest, for its note. */
+export function slideStep(input: HTMLInputElement) {
+  const min = input.min === "" ? 0 : Number(input.min);
+  const max = input.max === "" ? 100 : Number(input.max);
+  const value = Number(input.value);
+  if (!(max > min) || !Number.isFinite(value)) return 0;
+  return Math.min(10, Math.max(0, Math.round(((value - min) / (max - min)) * 10)));
+}

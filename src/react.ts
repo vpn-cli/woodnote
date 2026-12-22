@@ -1,18 +1,19 @@
 import { useEffect, useSyncExternalStore, type RefObject } from "react";
-import { attachSounds } from "./attach.js";
+import { attachSounds, type AttachOptions } from "./attach.js";
 import { isSoundEnabled, onSoundChange } from "./settings.js";
 import { toggleSound } from "./sounds.js";
 
 /**
  * Plays a fitting sound for every press on the page while the component is mounted, or only for
- * presses inside `ref` when one is given.
+ * presses inside `ref` when one is given. `options` are attachSounds' (`{ hover: true }`); pass
+ * `null` as `ref` to use them for the whole page.
  */
-export function useSoundCues(ref?: RefObject<Element | null>) {
+export function useSoundCues(ref?: RefObject<Element | null> | null, { hover = false }: AttachOptions = {}) {
   useEffect(() => {
-    if (!ref) return attachSounds();
+    if (!ref) return attachSounds(null, { hover });
     const el = ref.current;
-    return el ? attachSounds(el) : undefined;
-  }, [ref]);
+    return el ? attachSounds(el, { hover }) : undefined;
+  }, [ref, hover]);
 }
 
 /** Whether sounds are on, and a function that turns them on or off with a sound. */

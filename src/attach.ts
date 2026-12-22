@@ -1,5 +1,5 @@
-import { PRESSABLE, cueFor, isSilenced, radioStep } from "./cues.js";
-import { playSound, primeSound } from "./sounds.js";
+import { PRESSABLE, cueFor, isSilenced, radioStep, slideStep } from "./cues.js";
+import { isSoundLive, playSound, primeSound } from "./sounds.js";
 
 /** Where an element sits across the screen, from 0 at the left edge to 1 at the right. */
 function across(el: Element) {
@@ -7,12 +7,21 @@ function across(el: Element) {
   return (box.left + box.width / 2) / window.innerWidth;
 }
 
+export interface AttachOptions {
+  /**
+   * A faint `hover` as the mouse moves onto something pressable. Off by default: on a page with many
+   * controls it is a lot of sound. It is heard only once the page is already making sound, since a
+   * browser won't start audio for a hover.
+   */
+  hover?: boolean;
+}
+
 /**
  * Gives every press under `root` (the whole document by default) a sound that fits it, heard on the
  * press, from the side of the screen it happened on. Radio buttons and checkboxes are heard when they
- * change. Returns a function that removes the listeners.
+ * change, and sliders as they move. Returns a function that removes the listeners.
  */
-export function attachSounds(root?: Document | Element): () => void {
+export function attachSounds(root?: Document | Element | null, { hover = false }: AttachOptions = {}): () => void {
   const target: EventTarget | null = root ?? (typeof document === "undefined" ? null : document);
   if (!target) return () => {};
 
@@ -44,21 +53,53 @@ export function attachSounds(root?: Document | Element): () => void {
     else if (input.type === "checkbox") playSound(input.checked ? "select" : "deselect", { x, step: 2 });
   };
 
+  // A slider is heard as its value moves, once for each tenth of its range it reaches, and not for
+  // the step it starts on, which is noted when it is pressed or focused.
+  const sliderAt = new WeakMap<HTMLInputElement, number>();
+  const isSlider = (el: EventTarget | null): el is HTMLInputElement =>
+    el instanceof HTMLInputElement && el.type === "range" && !isSilenced(el) && !el.disabled;
+  const noteSlider = (event: Event) => {
+    if (isSlider(event.target)) sliderAt.set(event.target, slideStep(event.target));
+  };
+  const handleInput = (event: Event) => {
+    const input = event.target;
+    if (!isSlider(input)) return;
+    const step = slideStep(input);
+    if (sliderAt.get(input) === step) return;
+    sliderAt.set(input, step);
+    const box = input.getBoundingClientRect();
+    playSound("slide", { x: (box.left + (box.width * step) / 10) / window.innerWidth, step });
+  };
+
+  // Hover is heard once per control entered, from a mouse only, and only while audio is running.
+  let hovered: Element | null = null;
+  const handleOver = (event: Event) => {
+    const pointer = event as PointerEvent;
+    if (pointer.pointerType !== "mouse") return;
+    const el = (pointer.target as Element | null)?.closest?.(PRESSABLE) ?? null;
+    if (el === hovered) return;
+    hovered = el;
+    if (el && isSoundLive() && cueFor(el)) playSound("hover", { x: pointer.clientX / window.innerWidth });
+  };
+
   // A phone lets audio start only once a touch ends, so every gesture also wakes it.
   const wake = () => primeSound();
 
-  const options = { capture: true, passive: true };
-  target.addEventListener("pointerdown", handlePointer, options);
-  target.addEventListener("click", handleClick, options);
-  target.addEventListener("change", handleChange, options);
-  target.addEventListener("pointerup", wake, options);
-  target.addEventListener("keydown", wake, options);
+  const listeners: [string, (event: Event) => void][] = [
+    ["pointerdown", handlePointer],
+    ["pointerdown", noteSlider],
+    ["focusin", noteSlider],
+    ["click", handleClick],
+    ["change", handleChange],
+    ["input", handleInput],
+    ["pointerup", wake],
+    ["keydown", wake],
+  ];
+  if (hover) listeners.push(["pointerover", handleOver]);
 
+  const options = { capture: true, passive: true };
+  for (const [type, listener] of listeners) target.addEventListener(type, listener, options);
   return () => {
-    target.removeEventListener("pointerdown", handlePointer, options);
-    target.removeEventListener("click", handleClick, options);
-    target.removeEventListener("change", handleChange, options);
-    target.removeEventListener("pointerup", wake, options);
-    target.removeEventListener("keydown", wake, options);
+    for (const [type, listener] of listeners) target.removeEventListener(type, listener, options);
   };
 }

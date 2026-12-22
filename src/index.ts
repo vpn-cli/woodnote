@@ -22,5 +22,6 @@ export {
 } from "./settings.js";
 export type { SoundConfig, KitName, KeyName, ScaleName } from "./settings.js";
 export { attachSounds } from "./attach.js";
-export { cueFor } from "./cues.js";
+export type { AttachOptions } from "./attach.js";
+export { cueFor, slideStep } from "./cues.js";
 export type { Cue } from "./cues.js";

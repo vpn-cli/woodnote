@@ -160,6 +160,48 @@ test("changing kit while the engine is live rebuilds it and keeps playing", asyn
   assert.equal(live, true);
 });
 
+/** How many sound sources `action` starts on the live audio context. */
+async function startedBy(on, action) {
+  await on.evaluate(() => (window.started = 0));
+  await action();
+  await on.waitForTimeout(80);
+  return on.evaluate(() => window.started);
+}
+
+test("a slider is heard as it reaches each tenth of its range, not for every value", async () => {
+  await page.focus("#slider");
+  // From 50, four steps right stay on the sixth tenth (51 to 54); the fifth reaches the next one.
+  const fourRight = async () => {
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+  };
+  assert.equal(await startedBy(page, fourRight), 0);
+  assert.ok((await startedBy(page, () => page.keyboard.press("ArrowRight"))) > 0, "no sound at 55");
+});
+
+test("hover is silent unless attachSounds was asked for it", async () => {
+  await page.mouse.move(1, 1);
+  assert.equal(await startedBy(page, () => page.hover("#press")), 0);
+});
+
+test("with hover on, a hover is heard once audio runs, and never starts it", async () => {
+  const hoverPage = await browser.newPage();
+  hoverPage.on("pageerror", (error) => errors.push(error.message));
+  await hoverPage.goto(`http://127.0.0.1:${server.address().port}/test/page.html?hover`);
+  await hoverPage.waitForFunction(() => "woodnote" in window);
+  await hoverPage.hover("#press");
+  await hoverPage.waitForTimeout(80);
+  assert.equal(await hoverPage.evaluate(() => window.woodnote.isSoundLive()), false, "a hover woke audio");
+  // A click on text that isn't a control wakes audio without a sound of its own.
+  await hoverPage.click("#blank");
+  await hoverPage.waitForFunction(() => window.woodnote.isSoundLive(), null, { timeout: 3000 });
+  await hoverPage.mouse.move(1, 1);
+  assert.ok((await startedBy(hoverPage, () => hoverPage.hover("#press"))) > 0, "hover made no sound");
+  // Moving within the same control is still the one hover.
+  const box = await hoverPage.locator("#press").boundingBox();
+  assert.equal(await startedBy(hoverPage, () => hoverPage.mouse.move(box.x + 2, box.y + 2)), 0);
+  await hoverPage.close();
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });

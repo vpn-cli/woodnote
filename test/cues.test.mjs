@@ -3,7 +3,7 @@ import { mount } from "./dom.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cueFor } from "../dist/index.js";
-import { radioStep } from "../dist/cues.js";
+import { radioStep, slideStep } from "../dist/cues.js";
 
 test("a plain button or link taps", () => {
   assert.deepEqual(cueFor(mount("<button>Go</button>", "button")), { name: "tap" });
@@ -85,4 +85,20 @@ test("a radio button's step is its place among radios with the same name", () =>
   </form>`);
   assert.equal(radioStep(document.getElementById("l")), 2);
   assert.equal(radioStep(document.querySelector("[value='x']")), 0);
+});
+
+test("data-sound can name each of the newer sounds", () => {
+  for (const name of ["send", "receive", "warning", "delete", "undo", "like"]) {
+    assert.deepEqual(cueFor(mount(`<button data-sound='${name}'>x</button>`, "button")), { name, step: 0 });
+  }
+});
+
+test("a slider's step is where its value sits in its range, from 0 to 10", () => {
+  const at = (attributes) => slideStep(mount(`<input type='range' ${attributes}>`, "input"));
+  assert.equal(at("value='0'"), 0);
+  assert.equal(at("value='50'"), 5);
+  assert.equal(at("value='100'"), 10);
+  assert.equal(at("min='10' max='20' value='13'"), 3);
+  assert.equal(at("min='0' max='2' value='1'"), 5);
+  assert.equal(at("min='5' max='5' value='5'"), 0);
 });

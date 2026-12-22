@@ -6,11 +6,23 @@
   </head>
   <body>
     <button id="press">Press</button>
+    <p id="blank">Nothing to press here.</p>
+    <input id="slider" type="range" min="0" max="100" value="50" aria-label="Slider" />
     <script type="module">
       import * as woodnote from "/dist/index.js";
       woodnote.configureSound({ storageKey: null });
-      woodnote.attachSounds();
+      // page.html?hover attaches with hover sounds on.
+      woodnote.attachSounds(document, { hover: location.search.includes("hover") });
       window.woodnote = woodnote;
+      // Counts the sound sources started on the live audio context, to tell whether a sound played.
+      window.started = 0;
+      for (const Node of [OscillatorNode, AudioBufferSourceNode]) {
+        const start = Node.prototype.start;
+        Node.prototype.start = function (...args) {
+          if (!(this.context instanceof OfflineAudioContext)) window.started++;
+          return start.apply(this, args);
+        };
+      }
     </script>
   </body>
 </html>
