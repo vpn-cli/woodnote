@@ -1,6 +1,6 @@
 # woodnote
 
-Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. There are no audio files to load and no dependencies. It is about 14 kB gzipped.
+Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. There are no audio files to load and no dependencies. It is about 16 kB gzipped.
 
 Every tuned sound except `error` comes from one pentatonic scale, D major unless you pick another, so any two of them, together or one after the other, sound right. Four kits change the instruments without changing the tune. Sounds drift a little each time they play, so one heard twenty times is never quite the same twice.
 
@@ -15,10 +15,13 @@ npm i woodnote
 ## Quick start
 
 ```js
-import { attachSounds, playSound } from "woodnote";
+import { attachSounds, bindSoundToggle, playSound } from "woodnote";
 
 // Every button, link, tab, switch and checkbox on the page now makes a fitting sound.
 attachSounds();
+
+// A button that turns sound on and off for the visitor.
+bindSoundToggle(document.querySelector("#sound"));
 
 // Play one yourself for things that aren't presses.
 form.addEventListener("submit", () => playSound("success"));
@@ -29,18 +32,30 @@ Sounds are on until the visitor turns them off, and that choice is remembered in
 ### React
 
 ```jsx
-import { useSoundCues, useSoundEnabled } from "woodnote/react";
+import { SoundToggle, useSoundCues } from "woodnote/react";
 
 function App() {
   useSoundCues();
-  const [on, toggle] = useSoundEnabled();
-  return (
-    <button role="switch" aria-checked={on} onClick={toggle}>
-      Sound
-    </button>
-  );
+  return <SoundToggle className="sound-switch" />;
 }
 ```
+
+`<SoundToggle />` is a sound switch for visitors: a `<button role="switch">` with a speaker icon and the word "Sound". Its `aria-checked` follows the setting, and a press plays `sound-on` or `sound-off`. It has no styles of its own, so give it a `className` and style `[aria-checked="true"]`. It takes any button props and a ref, and these:
+
+| Prop       | What it does                                                                          |
+| ---------- | ------------------------------------------------------------------------------------- |
+| `label`    | What the switch is called, shown beside the icon. Default `"Sound"`                   |
+| `iconOnly` | Shows only the icon; `label` becomes its `aria-label`                                 |
+| `children` | Content in place of the icon and label: a node, or a function of `on`                 |
+| `onChange` | Called with the new setting after each press                                          |
+| `onClick`  | Runs before the switch changes; `event.preventDefault()` keeps the setting as it is   |
+
+```jsx
+<SoundToggle iconOnly label="Interface sounds" />
+<SoundToggle>{(on) => (on ? "Mute" : "Unmute")}</SoundToggle>
+```
+
+`SoundIcon` is the same speaker on its own, `<SoundIcon on={on} />`, for a switch of your own. For that, `useSoundEnabled()` returns `[on, toggle]`; mark the button `data-sound="custom"` so `useSoundCues` doesn't play a second sound over `sound-on` or `sound-off`.
 
 `useSoundCues()` listens to the whole page while the component is mounted. Pass a ref to listen only inside one element: `useSoundCues(ref)`. A second argument takes the same options as `attachSounds`: `useSoundCues(null, { hover: true })`.
 
@@ -157,6 +172,7 @@ In every scale, `error` plays two falling notes just outside it. A kit, key or s
 import {
   playSound, // (name, { x?, step?, force? }) => void
   attachSounds, // (root?: Document | Element | null, { hover? }) => () => void
+  bindSoundToggle, // (button, { onChange? }) => () => void
   toggleSound, // () => boolean
   isSoundEnabled, // () => boolean
   setSoundEnabled, // (on: boolean) => void
@@ -179,6 +195,7 @@ import {
 
 - **`playSound(name, options)`** plays a sound. `x` is where it happened across the screen, from 0 (left) to 1 (right). `step` is its place in a row, which picks the note for `select` and `page-in`. `force` plays it even with sounds off, for something the visitor asked to hear.
 - **`attachSounds(root, options)`** listens for presses, changes and slider moves under `root` (the whole document by default) and returns a function that stops listening. `{ hover: true }` adds [hover sounds](#how-presses-are-heard).
+- **`bindSoundToggle(button, { onChange })`** makes a button the sound switch: `role="switch"`, an `aria-checked` that follows the setting, and `toggleSound()` on press. `attachSounds` leaves it alone, so a press is heard once. Returns a function that unbinds it.
 - **`toggleSound()`** turns sounds on or off, remembers the choice and returns it. It plays `sound-on`, or plays `sound-off` before going quiet.
 - **`setSoundEnabled(on)`** does the same without a sound.
 - **`onSoundChange(listener)`** calls `listener` whenever sounds are turned on or off.
