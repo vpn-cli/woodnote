@@ -48,6 +48,8 @@ export interface Engine {
   dry: AudioNode;
   room: AudioNode;
   noise: AudioBuffer;
+  /** The room's reverb, emptied when the engine is retired. */
+  reverb: ConvolverNode;
   /** The sources still to play or playing, on a live engine, so stopping it can cut them short. */
   sources: Set<AudioScheduledSourceNode> | null;
 }
@@ -185,7 +187,7 @@ export function buildEngine(ctx: BaseAudioContext, kit: Kit, level: number, live
   room.connect(reverb).connect(darken).connect(limiter);
 
   const noise = madeOnce(ctx, `noise ${kit.noise}`, () => (kit.noise === "crushed" ? crushedNoise(ctx) : whiteNoise(ctx)));
-  return { ctx, kit, master, dry, room, noise, sources: live ? new Set() : null };
+  return { ctx, kit, master, dry, room, noise, reverb, sources: live ? new Set() : null };
 }
 
 /** Keeps `source` on a live engine until it ends. */
@@ -226,7 +228,12 @@ export function retire(e: Engine, fade = 0.03) {
     }
   }
   e.sources?.clear();
-  setTimeout(() => e.master.disconnect(), fade * 1000 + 50);
+  setTimeout(() => {
+    e.master.disconnect();
+    // A reverb holds megabytes outside the JavaScript heap, which the garbage collector doesn't count,
+    // so a page that stops sounds often could run out of memory long before it collects the old ones.
+    e.reverb.buffer = null;
+  }, fade * 1000 + 50);
 }
 
 /** One sound's way out: placed left or right, with some of it sent to the room. */

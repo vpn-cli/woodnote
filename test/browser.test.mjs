@@ -988,6 +988,30 @@ test("stopSounds ends every source, even notes scheduled for later", async () =>
   assert.equal(left.after, 0, `${left.after} sources were still running after stopSounds`);
 });
 
+test("a stopped engine lets go of its reverb, so stopping often doesn't run the page out of memory", async () => {
+  const listening = await listeningPage();
+  const kept = await listening.evaluate(async () => {
+    const rooms = [];
+    const make = BaseAudioContext.prototype.createConvolver;
+    BaseAudioContext.prototype.createConvolver = function () {
+      const room = make.call(this);
+      if (!(this instanceof OfflineAudioContext)) rooms.push(room);
+      return room;
+    };
+    for (let i = 0; i < 6; i++) {
+      window.woodnote.playSound("tap", { force: true });
+      await wait(60);
+      window.woodnote.stopSounds();
+    }
+    window.woodnote.playSound("tap", { force: true });
+    await wait(300);
+    return { made: rooms.length, holding: rooms.filter((room) => room.buffer).length };
+  });
+  await listening.close();
+  assert.ok(kept.made >= 7, `only ${kept.made} reverbs were made`);
+  assert.equal(kept.holding, 1, `${kept.holding} reverbs still hold a room, where only the live one should`);
+});
+
 test("only key sounds get the shorter repeat window, not any name that starts with key", async () => {
   const counts = await page.evaluate(async () => {
     const { playSound, defineSound } = window.woodnote;
