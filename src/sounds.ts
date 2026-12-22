@@ -477,6 +477,28 @@ let context: AudioContext | null = null;
 let engine: Engine | null = null;
 const lastPlayed = new Map<string, number>();
 
+// A running audio context keeps the sound card awake, playing silence, for as long as the page is
+// open. After a while with nothing to play it is suspended, and the next sound wakes it.
+let restMs = 30_000;
+let restTimer: ReturnType<typeof setTimeout> | undefined;
+/** Suspended by woodnote for want of anything to play, not held by the browser. */
+let resting = false;
+
+/** Suspends audio once `restMs` pass with nothing played; each sound starts the wait again. */
+function restLater() {
+  clearTimeout(restTimer);
+  restTimer = setTimeout(() => {
+    if (context?.state !== "running") return;
+    resting = true;
+    void context.suspend().catch(() => {});
+  }, restMs);
+}
+
+/** How long audio runs with nothing to play before it is suspended. For tests. */
+export function setRestDelay(ms: number) {
+  restMs = ms;
+}
+
 const level = () => MASTER * getSoundConfig().volume;
 
 /** How long everything playing takes to fade when it is stopped: quick, but not a click. */
@@ -530,6 +552,12 @@ function liveEngine(wake = true): Engine | null {
     } catch {
       return null;
     }
+    const ctx = context;
+    ctx.addEventListener("statechange", () => {
+      if (ctx.state !== "running") return;
+      resting = false;
+      restLater();
+    });
   }
   const kit = KITS[getSoundConfig().kit];
   if (engine?.kit !== kit) {
@@ -548,7 +576,8 @@ export function primeSound(force = false) {
 
 /** Whether the browser is letting the page make sound right now. */
 export function isSoundLive() {
-  return context?.state === "running";
+  // Resting is woodnote's own pause: the browser would still let it play.
+  return context?.state === "running" || resting;
 }
 
 /** Builds the engine ahead of a sound that must be on time, at a moment when nothing is moving. */
@@ -568,7 +597,9 @@ function playWhenLive(name: PlayableSound, options: SoundOptions, waitMs: number
   const play = () => {
     // The engine now, which a kit change or a stop may have replaced while this waited.
     const e = isSoundEnabled() || options.force ? liveEngine(false) : null;
-    if (e) perform(e, name, e.ctx.currentTime + 0.004, options);
+    if (!e) return;
+    perform(e, name, e.ctx.currentTime + 0.004, options);
+    restLater();
   };
   const ctx = context;
   if (!ctx) return;
