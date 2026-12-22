@@ -43,7 +43,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test \"test/*.test.mjs\"",
     "demo": "npm run build && node scripts/serve.mjs",
-    "prepublishOnly": "npm run typecheck && npm test"
+    "prepublishOnly": "npm run typecheck && npm test",
+    "levels": "npm run build && node scripts/levels.mjs"
   },
   "peerDependencies": {
     "react": ">=18"
