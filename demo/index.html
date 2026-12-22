@@ -487,6 +487,9 @@
         cursor: not-allowed;
       }
       details summary {
+        /* A 44px tall target for a finger; the negative margins keep the text where it was. */
+        margin: -0.6875rem 0;
+        padding: 0.6875rem 0;
         cursor: pointer;
         font-size: 0.875rem;
       }
@@ -516,9 +519,11 @@
         accent-color: var(--accent);
       }
       .cue input[type="range"] {
+        /* 44px tall to grab with a finger; the negative margins keep the track where it was. */
         width: 100%;
         max-width: 16rem;
-        margin: 0;
+        height: 2.75rem;
+        margin: -0.6875rem 0;
       }
       .cue label {
         font-size: 0.875rem;
@@ -564,7 +569,8 @@
         font-size: 0.875rem;
       }
 
-      @media (max-width: 44rem) {
+      /* Below this the text column beside the marimba is too narrow for the headline's two lines. */
+      @media (max-width: 52rem) {
         .hero {
           grid-template-columns: 1fr;
           gap: 2.5rem;
@@ -573,6 +579,8 @@
         .marimba {
           justify-content: center;
         }
+      }
+      @media (max-width: 44rem) {
         .bar {
           width: 2.375rem;
         }
@@ -615,7 +623,7 @@
 
       <div class="hero">
         <div>
-          <h1>Interface sounds, all in one key.</h1>
+          <h1>Interface sounds,<br /> all in one key.</h1>
           <p class="lede">
             Wooden taps, marimba and music-box notes, made in the browser with the Web Audio API. Every tuned
             sound but <code>error</code> comes from one pentatonic scale, so any two of them sound right
