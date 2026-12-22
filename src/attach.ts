@@ -64,6 +64,8 @@ export function attachSounds(root?: Document | Element | null, { hover = false, 
     touched = null;
     if (pointer.button !== 0) return;
     if (pointer.pointerType === "touch") {
+      // The sound comes when the finger lifts; audio can start waking now.
+      wakeIfResting();
       const el = pressableAt(pointer.target);
       const cue = el ? cueOf(el) : null;
       if (el && cue) touched = { el, cue };
@@ -180,8 +182,8 @@ export function attachSounds(root?: Document | Element | null, { hover = false, 
     },
   ]);
   // Audio woodnote rested after a quiet while starts again as the visitor heads for something to press:
-  // the mouse moving, a finger landing, focus moving. By the press, it is running.
-  const approach: [string, (event: Event) => void][] = ["pointermove", "pointerdown", "focusin"].map((type) => [
+  // the mouse moving, focus moving, or a finger landing (in handlePointer). By the press, it is running.
+  const approach: [string, (event: Event) => void][] = ["pointermove", "focusin"].map((type) => [
     type,
     wakeIfResting,
   ]);
