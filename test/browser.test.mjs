@@ -690,11 +690,14 @@ test("audio rests after a while with nothing to play, and the next sound wakes i
     window.started = 0;
     // When each source was asked to start, against the audio clock then, for the message.
     const starts = [];
-    const begin = AudioScheduledSourceNode.prototype.start;
-    AudioScheduledSourceNode.prototype.start = function (when = 0, ...rest) {
-      starts.push(`${when.toFixed(3)}@${this.context.currentTime.toFixed(3)}`);
-      return begin.call(this, when, ...rest);
-    };
+    const begins = [OscillatorNode, AudioBufferSourceNode].map((Node) => {
+      const begin = Node.prototype.start;
+      Node.prototype.start = function (when = 0, ...rest) {
+        starts.push(`${when.toFixed(3)}@${this.context.currentTime.toFixed(3)}`);
+        return begin.call(this, when, ...rest);
+      };
+      return [Node, begin];
+    });
     // Back to the usual wait, so audio doesn't rest again while the next sound is listened for. Waking
     // takes a browser from 30 ms to well over 500 on a slow machine, so the sound may wait for it.
     setRestDelay(30_000);
@@ -707,7 +710,7 @@ test("audio rests after a while with nothing to play, and the next sound wakes i
       heard = Math.max(heard, level);
       timeline.push(`${ear.context.state} t=${ear.context.currentTime.toFixed(3)} ${level.toFixed(0)}dB`);
     }
-    AudioScheduledSourceNode.prototype.start = begin;
+    for (const [Node, begin] of begins) Node.prototype.start = begin;
     return { playing, rested, live, woke: ear.context.state, started: window.started, heard, timeline, starts };
   });
   await listening.close();
