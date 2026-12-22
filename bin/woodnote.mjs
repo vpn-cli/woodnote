@@ -60,11 +60,22 @@ if (command !== "export") fail(`there is no command "${command}".\n\n${HELP}`);
 let audio;
 try {
   audio = await import("node-web-audio-api");
-} catch {
+} catch (error) {
+  const missing = error?.code === "ERR_MODULE_NOT_FOUND" && String(error.message).includes("'node-web-audio-api'");
+  if (missing) {
+    fail(
+      "exporting renders with node-web-audio-api, which isn't installed.\n" +
+        "Install it beside woodnote with: npm i -D node-web-audio-api\n" +
+        "or run once without installing: npx -p woodnote -p node-web-audio-api woodnote export"
+    );
+  }
+  // Installed, but its native part couldn't load: on Linux, most likely a missing system library.
   fail(
-    "exporting renders with node-web-audio-api, which isn't installed.\n" +
-      "Install it beside woodnote with: npm i -D node-web-audio-api\n" +
-      "or run once without installing: npx -p woodnote -p node-web-audio-api woodnote export"
+    `node-web-audio-api is installed but couldn't load: ${error?.message ?? error}` +
+      (process.platform === "linux"
+        ? "\nOn Linux it needs PipeWire's and ALSA's libraries, which a desktop has. On a server or in CI,\n" +
+          "install them; on Ubuntu 24.04: sudo apt-get install libpipewire-0.3-0t64 libasound2t64"
+        : "")
   );
 }
 globalThis.OfflineAudioContext = audio.OfflineAudioContext;

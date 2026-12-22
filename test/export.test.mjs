@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -177,4 +177,21 @@ test("without node-web-audio-api, woodnote export says how to get it", async (t)
   assert.equal(code, 1);
   assert.match(stderr, /node-web-audio-api, which isn't installed/);
   assert.match(stderr, /npm i -D node-web-audio-api/);
+});
+
+test("when node-web-audio-api is installed but can't load, woodnote export says why", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "woodnote-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await cp(join(ROOT, "bin"), join(dir, "bin"), { recursive: true });
+  await cp(join(ROOT, "dist"), join(dir, "dist"), { recursive: true });
+  await writeFile(join(dir, "package.json"), JSON.stringify({ type: "module" }));
+  // A stand-in whose native part fails as it does on a Linux machine without PipeWire.
+  const fake = join(dir, "node_modules", "node-web-audio-api");
+  await mkdir(fake, { recursive: true });
+  await writeFile(join(fake, "package.json"), JSON.stringify({ name: "node-web-audio-api", type: "module", main: "index.js" }));
+  await writeFile(join(fake, "index.js"), 'throw new Error("libpipewire-0.3.so.0: cannot open shared object file");\n');
+  const { code, stderr } = await run(["export"], join(dir, "bin", "woodnote.mjs"));
+  assert.equal(code, 1);
+  assert.match(stderr, /node-web-audio-api is installed but couldn't load: libpipewire-0\.3\.so\.0/);
+  assert.doesNotMatch(stderr, /isn't installed/);
 });
