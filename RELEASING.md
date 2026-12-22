@@ -17,7 +17,9 @@ Publishing a GitHub release runs [release.yml](.github/workflows/release.yml). I
 
 2. **Trust the release workflow on npm.** On npmjs.com, open the package's settings, choose *Trusted publisher*, then *GitHub Actions*, and enter owner `vpn-cli`, repository `woodnote` and workflow `release.yml`. From then on the workflow publishes without any stored token.
 
-3. **Turn on the demo page.** In the GitHub repo's settings, open *Pages* and set *Source* to *GitHub Actions*. The demo then deploys on every push to `main` that changes `demo/` or `src/`.
+3. **Publish a GitHub release for `v0.1.0`.** The npm job sees 0.1.0 is already there and skips it, and GitHub Packages gets its first version.
+
+4. **Turn on the demo page.** In the GitHub repo's settings, open *Pages* and set *Source* to *GitHub Actions*. The demo then deploys on every push to `main` that changes `demo/` or `src/`.
 
 GitHub Packages needs no setup: the workflow uses the token GitHub gives every run.
 
