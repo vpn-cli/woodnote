@@ -107,6 +107,29 @@ test("woodnote export writes the sounds asked for, and a file for each note of s
   assert.equal(tap.samples[0].at(-1), 0);
 });
 
+test("--seed writes the same files every time; without it, each export differs a little", async (t) => {
+  const out = await mkdtemp(join(tmpdir(), "woodnote-"));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  const exported = async (folder, ...more) => {
+    const { code, stderr } = await run(["export", "tap", "success", "--out", join(out, folder), ...more]);
+    assert.equal(code, 0, stderr);
+    return Promise.all(["tap.wav", "success.wav"].map((file) => readFile(join(out, folder, file))));
+  };
+  const [first, again, other] = [await exported("a", "--seed", "7"), await exported("b", "--seed", "7"), await exported("c", "--seed", "8")];
+  for (const i of [0, 1]) {
+    assert.ok(first[i].equals(again[i]), "the same seed wrote different files");
+    assert.ok(!first[i].equals(other[i]), "another seed wrote the same file");
+  }
+  const [loose, looser] = [await exported("d"), await exported("e")];
+  assert.ok(!loose[0].equals(looser[0]), "two exports without a seed were the same");
+});
+
+test("encodeWav with a seed dithers the same way each time", () => {
+  const audio = { numberOfChannels: 1, sampleRate: 8000, length: 64, getChannelData: () => new Float32Array(64).fill(0.001) };
+  assert.deepEqual(encodeWav(audio, { seed: 3 }), encodeWav(audio, { seed: 3 }));
+  assert.notDeepEqual(encodeWav(audio, { seed: 3 }), encodeWav(audio, { seed: 4 }));
+});
+
 test("--normalize raises every file by the same amount, the loudest to -1 dBFS", async (t) => {
   const plain = await mkdtemp(join(tmpdir(), "woodnote-"));
   const raised = await mkdtemp(join(tmpdir(), "woodnote-"));

@@ -1,6 +1,7 @@
 // Sounds as audio files, for what can't run Web Audio: apps, games, video. Rendered the way a page
 // plays them, trimmed to where they fall silent, and written as WAV, which every platform reads.
-import { hasSound, renderAt, type PlayableSound } from "./sounds.js";
+import { hasSound, renderAt, seedOf, type PlayableSound } from "./sounds.js";
+import { random, seeded } from "./synth.js";
 
 /** The sounds whose note follows `step`, with how many different notes each has. */
 export const STEPS: Readonly<Record<string, number>> = { select: 7, slide: 11, "page-in": 5 };
@@ -13,6 +14,8 @@ export interface WavOptions {
   bitDepth?: 16 | 24 | 32;
   /** What to multiply every sample by. Default 1, as loud as a page plays it. */
   gain?: number;
+  /** A number that fixes the 16-bit dither, so the same audio makes the same file. */
+  seed?: number;
 }
 
 export interface ExportOptions extends WavOptions {
@@ -20,6 +23,11 @@ export interface ExportOptions extends WavOptions {
   step?: number;
   /** Samples per second. Default 48000. */
   sampleRate?: number;
+  /**
+   * A number that fixes every random choice in the sound and its dither, so it exports the same file
+   * each time. Without one, each export is a little different, as each press on a page is.
+   */
+  seed?: number;
 }
 
 /** How far under its peak a sound has fallen when its file ends: 60 dB. */
@@ -33,10 +41,10 @@ const LONGEST = 30;
  * Renders a sound for a file: from its first sample to where it has fallen 60 dB under its peak.
  * A sound still ringing at the end is rendered again for twice as long.
  */
-export async function renderForFile(name: PlayableSound, step: number, rate: number): Promise<AudioData> {
+export async function renderForFile(name: PlayableSound, step: number, rate: number, seed?: number): Promise<AudioData> {
   if (!hasSound(name)) throw new Error(`woodnote: there is no sound called ${JSON.stringify(name)}.`);
   for (let seconds = 3; ; seconds *= 2) {
-    const buffer = await renderAt(name, { step }, Math.min(seconds, LONGEST), rate, 0);
+    const buffer = await renderAt(name, { step, seed }, Math.min(seconds, LONGEST), rate, 0);
     const channels = [buffer.getChannelData(0), buffer.getChannelData(1)];
     let peak = 0;
     for (const data of channels) for (const sample of data) peak = Math.max(peak, Math.abs(sample));
@@ -61,7 +69,11 @@ export async function renderForFile(name: PlayableSound, step: number, rate: num
 }
 
 /** Encodes audio as a WAV file: PCM at 16 or 24 bits, or floating point at 32. */
-export function encodeWav(audio: AudioData, { bitDepth = 16, gain = 1 }: WavOptions = {}): Uint8Array<ArrayBuffer> {
+export function encodeWav(audio: AudioData, { seed, ...options }: WavOptions = {}): Uint8Array<ArrayBuffer> {
+  return seeded(seedOf(seed), () => encode(audio, options));
+}
+
+function encode(audio: AudioData, { bitDepth = 16, gain = 1 }: WavOptions): Uint8Array<ArrayBuffer> {
   if (bitDepth !== 16 && bitDepth !== 24 && bitDepth !== 32) {
     throw new RangeError(`woodnote: bitDepth is 16, 24 or 32, not ${String(bitDepth)}.`);
   }
@@ -98,7 +110,7 @@ export function encodeWav(audio: AudioData, { bitDepth = 16, gain = 1 }: WavOpti
         view.setFloat32(at, sample, true);
       } else {
         // Triangular dither of one step at 16 bits, so a quiet tail fades into soft noise rather than breaking up.
-        const dither = bitDepth === 16 ? Math.random() - Math.random() : 0;
+        const dither = bitDepth === 16 ? random() - random() : 0;
         const value = Math.max(-top - 1, Math.min(top, Math.round(sample * top + dither)));
         if (bitDepth === 16) view.setInt16(at, value, true);
         else {
@@ -117,6 +129,7 @@ export function encodeWav(audio: AudioData, { bitDepth = 16, gain = 1 }: WavOpti
  * Renders a sound as a WAV file, in the kit, key and scale in use: as loud as a page plays it, from its
  * first sample to where it falls silent. Works in a browser, or in Node with a Web Audio implementation.
  */
-export async function exportSound(name: PlayableSound, { step = 0, sampleRate = 48000, ...wav }: ExportOptions = {}) {
-  return encodeWav(await renderForFile(name, step, sampleRate), wav);
+export async function exportSound(name: PlayableSound, { step = 0, sampleRate = 48000, seed, ...wav }: ExportOptions = {}) {
+  const fixed = seedOf(seed);
+  return encodeWav(await renderForFile(name, step, sampleRate, fixed), { ...wav, seed: fixed });
 }

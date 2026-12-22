@@ -8,7 +8,7 @@
 import { definedSounds, toolsFor, type DefinedSound } from "./define.js";
 import { KITS } from "./kits.js";
 import { getSoundConfig, isSoundEnabled, onSoundChange, onVolumeChange, setSoundEnabled } from "./settings.js";
-import { MASTER, air, blip, buildEngine, drift, swish, voice, type Engine, type Light } from "./synth.js";
+import { MASTER, air, blip, buildEngine, drift, random, seeded, swish, voice, type Engine, type Light } from "./synth.js";
 import { note, offKey } from "./tuning.js";
 
 export const SOUND_NAMES = [
@@ -130,7 +130,7 @@ const bloom = (e: Engine, out: AudioNode, at: number, freq: number, level: numbe
 const glow = (e: Engine, out: AudioNode, at: number, freqs: number[], light: Light) => e.kit.glow(e, out, at, freqs, light);
 
 /** A touch late or early and a touch soft or firm, the way a player's hands are. */
-const human = (at: number, level: number): [number, number] => [at + (Math.random() - 0.5) * 0.016, level * drift(0.06)];
+const human = (at: number, level: number): [number, number] => [at + (random() - 0.5) * 0.016, level * drift(0.06)];
 
 /** The two clicks of a lamp's pull cord: down, and back up. */
 function pullCord(e: Engine, out: AudioNode, at: number) {
@@ -685,18 +685,36 @@ export function toggleSound(): boolean {
   return next;
 }
 
+export interface RenderOptions extends SoundOptions {
+  /** A number that fixes every random choice in the sound, so it renders the same each time. */
+  seed?: number;
+}
+
 /**
  * Renders one sound offline into `seconds` of stereo at `rate`, starting `lead` seconds before the
  * sound does. An unknown name renders silence.
  */
-export function renderAt(name: PlayableSound, options: SoundOptions, seconds: number, rate: number, lead: number) {
+export function renderAt(name: PlayableSound, options: RenderOptions, seconds: number, rate: number, lead: number) {
   const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
-  const e = buildEngine(ctx, KITS[getSoundConfig().kit], level());
-  if (known(name)) perform(e, name, lead, options);
+  // Everything random is chosen while the sound is laid out, before rendering starts.
+  seeded(seedOf(options.seed), () => {
+    const e = buildEngine(ctx, KITS[getSoundConfig().kit], level());
+    if (known(name)) perform(e, name, lead, options);
+  });
   return ctx.startRendering();
 }
 
-/** Renders one sound offline, to check its level and length without a speaker. It starts 10 ms in. An unknown name renders silence. */
-export function renderSound(name: PlayableSound, options: SoundOptions = {}, seconds = 2.5) {
+/** A seed, or undefined for none: a number that isn't one is reported and left out. */
+export function seedOf(seed: unknown): number | undefined {
+  if (seed === undefined || (typeof seed === "number" && Number.isFinite(seed))) return seed;
+  console.warn(`woodnote: a seed is a number, not ${JSON.stringify(seed)}, so this one is random.`);
+  return undefined;
+}
+
+/**
+ * Renders one sound offline, to check its level and length without a speaker. It starts 10 ms in. An
+ * unknown name renders silence. `seed` makes it render the same each time.
+ */
+export function renderSound(name: PlayableSound, options: RenderOptions = {}, seconds = 2.5) {
   return renderAt(name, options, seconds, 44100, 0.01);
 }

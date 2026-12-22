@@ -281,6 +281,46 @@ test("exportSound makes a WAV file in the browser, and refuses a sound that does
   assert.match(result.missing, /no sound called "nowhere-at-all"/);
 });
 
+test("a seed makes a sound, even one with drift of its own, render and export the same each time", async () => {
+  // Chrome isn't bit-exact from one render to the next: the same graph can differ around 130 dB under
+  // its peak, which can round a few 16-bit samples a step the other way. node-web-audio-api is exact
+  // (export.test.mjs). Here, the same means within that step; different means far more.
+  const seen = await page.evaluate(async () => {
+    const { defineSound, exportSound, renderSound } = window.woodnote;
+    const wobbly = defineSound("wobbly", { play: ({ air, mallet, note, drift }) => (air(2400 * drift(0.2)), mallet(note(5) * drift(0.02))) });
+    /** The largest difference between two 16-bit files, in steps, and how many samples differ. */
+    const apart = async (name, seedA, seedB) => {
+      const [a, b] = [await exportSound(name, { seed: seedA, sampleRate: 22050 }), await exportSound(name, { seed: seedB, sampleRate: 22050 })];
+      if (a.length !== b.length) return { steps: Infinity, samples: Infinity };
+      const [x, y] = [new Int16Array(a.buffer, 44), new Int16Array(b.buffer, 44)];
+      let steps = 0;
+      let samples = 0;
+      for (let i = 0; i < x.length; i++) {
+        const gap = Math.abs(x[i] - y[i]);
+        if (gap) samples++;
+        steps = Math.max(steps, gap);
+      }
+      return { steps, samples, length: x.length };
+    };
+    const rendered = async (seed) => (await renderSound("landing", { seed }, 1)).getChannelData(0);
+    const [r1, r2, r3] = [await rendered(9), await rendered(9), await rendered(10)];
+    const peak = r1.reduce((most, s) => Math.max(most, Math.abs(s)), 0);
+    const furthest = (a, b) => a.reduce((most, s, i) => Math.max(most, Math.abs(s - b[i])), 0) / peak;
+    return {
+      same: await apart(wobbly, 5, 5),
+      other: await apart(wobbly, 5, 6),
+      unseeded: await apart("tap"),
+      render: furthest(r1, r2),
+      renderOther: furthest(r1, r3),
+    };
+  });
+  assert.ok(seen.same.steps <= 1 && seen.same.samples < seen.same.length / 100, `the same seed exported files ${JSON.stringify(seen.same)} apart`);
+  assert.ok(seen.other.steps > 100, `another seed exported nearly the same file (${seen.other.steps} steps apart)`);
+  assert.ok(seen.unseeded.steps > 1, "two exports without a seed were the same");
+  assert.ok(seen.render < 1e-5, `the same seed rendered samples ${seen.render} of the peak apart`);
+  assert.ok(seen.renderOther > 1e-3, "another seed rendered nearly the same samples");
+});
+
 test("rendering a sound that doesn't exist warns and renders silence", async () => {
   const { peak, said } = await page.evaluate(async () => {
     const said = [];

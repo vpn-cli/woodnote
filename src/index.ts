@@ -11,7 +11,7 @@ export {
   toggleSound,
   renderSound,
 } from "./sounds.js";
-export type { SoundName, SoundOptions, PlayableSound, CustomSounds } from "./sounds.js";
+export type { SoundName, SoundOptions, RenderOptions, PlayableSound, CustomSounds } from "./sounds.js";
 export { defineSound } from "./define.js";
 export { exportSound, encodeWav } from "./export.js";
 export type { ExportOptions, WavOptions, AudioData } from "./export.js";

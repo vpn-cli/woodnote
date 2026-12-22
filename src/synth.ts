@@ -1,8 +1,40 @@
 // The engine and the building blocks the kits play with: notes, breaths of air, swells and rooms.
 import type { KitName } from "./settings.js";
 
+/* Chance */
+
+// Every random choice a sound makes goes through `random`, so a render can be made the same each time.
+let source = Math.random;
+
+/** A number from 0 to 1, from Math.random, or from a seed inside `seeded`. */
+export const random = () => source();
+
+/** Mulberry32: a small generator whose whole sequence a 32-bit seed fixes. */
+function sequence(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Runs `make` with every random choice drawn from `seed`, so it comes out the same each time. */
+export function seeded<T>(seed: number | undefined, make: () => T): T {
+  if (seed === undefined) return make();
+  const before = source;
+  source = sequence(seed);
+  try {
+    return make();
+  } finally {
+    source = before;
+  }
+}
+
 /** A little drift, so a sound heard twenty times in a row is never quite the same twice. */
-export const drift = (amount: number) => 1 + (Math.random() * 2 - 1) * amount;
+export const drift = (amount: number) => 1 + (random() * 2 - 1) * amount;
 
 /* The engine */
 
@@ -70,7 +102,7 @@ export interface Kit {
 function whiteNoise(ctx: BaseAudioContext) {
   const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  for (let i = 0; i < data.length; i++) data[i] = random() * 2 - 1;
   return buffer;
 }
 
@@ -80,7 +112,7 @@ function crushedNoise(ctx: BaseAudioContext) {
   const data = buffer.getChannelData(0);
   let value = 0;
   for (let i = 0; i < data.length; i++) {
-    if (i % 6 === 0) value = Math.random() < 0.5 ? -0.8 : 0.8;
+    if (i % 6 === 0) value = random() < 0.5 ? -0.8 : 0.8;
     data[i] = value;
   }
   return buffer;
@@ -98,7 +130,7 @@ function roomImpulse(ctx: BaseAudioContext, seconds: number) {
     for (let i = preDelay; i < length; i++) {
       const t = i / length;
       const smoothing = 0.2 + 0.7 * t;
-      low = low * smoothing + (Math.random() * 2 - 1) * (1 - smoothing);
+      low = low * smoothing + (random() * 2 - 1) * (1 - smoothing);
       data[i] = low * Math.pow(1 - t, 2.6);
     }
   }
@@ -265,7 +297,7 @@ export function air(
   amp.gain.value = 0;
   envelope(amp.gain, at, level * e.kit.air, 0.001, length);
   source.connect(filter).connect(amp).connect(out);
-  source.start(at, Math.random() * 0.8, length * 1.3);
+  source.start(at, random() * 0.8, length * 1.3);
 }
 
 export interface Sweep {
@@ -301,7 +333,7 @@ export function swish(e: Engine, out: AudioNode, at: number, { from, to, length,
     tail = panner;
   }
   tail.connect(out);
-  source.start(at, Math.random() * 0.5);
+  source.start(at, random() * 0.5);
   source.stop(at + length + 0.02);
 }
 

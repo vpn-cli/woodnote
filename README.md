@@ -244,10 +244,11 @@ That writes every sound to a `woodnote-sounds` folder, as loud as a page plays i
 | `--bits <depth>`  | 16 (default), 24, or 32 for floating point                                                      |
 | `--normalize`     | Raises every file by the same amount, so the loudest peaks at -1 dBFS and the rest keep their balance |
 | `--import <file>` | Loads a module first, such as one that calls `defineSound`, so [your own sounds](#your-own-sounds) are written too |
+| `--seed <number>` | Writes the same files every time. Without it, each export is a little different, as each press on a page is |
 
 Node has no Web Audio of its own, so the command renders with [node-web-audio-api](https://www.npmjs.com/package/node-web-audio-api), which needs Node 22 or newer. It is large, about 47 MB with a build for every platform, so woodnote doesn't install it for you. On Linux it needs PipeWire's and ALSA's libraries, which a desktop has; on a server or in CI, install them first (on Ubuntu 24.04, `sudo apt-get install libpipewire-0.3-0t64 libasound2t64`). To run the command once without installing either: `npx -p woodnote -p node-web-audio-api woodnote export`.
 
-Sounds made for a page are quiet, with peaks around -20 dBFS, so they sit under everything else on it. In an app, use `--normalize`, or turn them up in your player. Like a press on a page, each file is a little different every time you export it.
+Sounds made for a page are quiet, with peaks around -20 dBFS, so they sit under everything else on it. In an app, use `--normalize`, or turn them up in your player. Like a press on a page, each file is a little different every time you export it, unless you give a seed: `--seed 1` writes the same files every time. In a browser, `exportSound(name, { seed })` makes the same sound each time too, though Chrome may round a few samples a step differently.
 
 In a browser, `exportSound` makes the same file without installing anything. [The demo](https://vpn-cli.github.io/woodnote/) uses it to download every sound as a zip, in the kit, key and scale you pick.
 
@@ -274,10 +275,10 @@ import {
   getSoundConfig, // () => { storageKey, volume, kit, key, scale, defaultOn }
   prepareSound, // (force?: boolean) => void
   isSoundUnlocked, // () => boolean
-  renderSound, // (name, options?, seconds?) => Promise<AudioBuffer>
+  renderSound, // (name, { x?, step?, seed? }?, seconds?) => Promise<AudioBuffer>
   defineSound, // (name, { room?, play }) => name
-  exportSound, // (name, { step?, sampleRate?, bitDepth?, gain? }) => Promise<Uint8Array>
-  encodeWav, // (audio, { bitDepth?, gain? }) => Uint8Array
+  exportSound, // (name, { step?, sampleRate?, bitDepth?, gain?, seed? }) => Promise<Uint8Array>
+  encodeWav, // (audio, { bitDepth?, gain?, seed? }) => Uint8Array
   cueFor, // (element) => { name, step? } | null
   slideStep, // (input) => number
   SOUND_NAMES,
@@ -298,9 +299,9 @@ import {
 - **`getSoundConfig()`** returns the settings in use.
 - **`prepareSound(force)`** gets sound ready ahead of one that has to be on time: it builds the audio engine, and starts audio if the browser would let it yet. Call it at a quiet moment, or inside a press for a sound that comes after a wait, such as a reply from the network. `force` does it even with sounds off. `attachSounds` does this on every press, so most pages don't need it.
 - **`isSoundUnlocked()`** tells whether the browser lets the page make sound: false until the visitor's first press on the page, true after.
-- **`renderSound(name, options, seconds)`** renders a sound offline into an `AudioBuffer`, to measure it without a speaker.
+- **`renderSound(name, options, seconds)`** renders a sound offline into an `AudioBuffer`, to measure it without a speaker. `seed` makes it render the same each time.
 - **`defineSound(name, { room, play })`** makes a [sound of your own](#your-own-sounds) from woodnote's instruments and returns its name.
-- **`exportSound(name, options)`** renders a sound as a [WAV file](#audio-files), in the kit, key and scale in use, and returns its bytes. `step` picks the note, `sampleRate` defaults to 48000, `bitDepth` is 16 (default, dithered), 24, or 32 for floating point, and `gain` multiplies every sample. In Node it needs a Web Audio implementation such as node-web-audio-api.
+- **`exportSound(name, options)`** renders a sound as a [WAV file](#audio-files), in the kit, key and scale in use, and returns its bytes. `step` picks the note, `sampleRate` defaults to 48000, `bitDepth` is 16 (default, dithered), 24, or 32 for floating point, `gain` multiplies every sample, and `seed`, a number, fixes every random choice so it exports the same each time. In Node it needs a Web Audio implementation such as node-web-audio-api.
 - **`encodeWav(audio, { bitDepth, gain })`** writes any `AudioBuffer`, such as one from `renderSound`, as a WAV file.
 - **`cueFor(element)`** returns the sound `attachSounds` would play for an element, or `null`.
 - **`slideStep(input)`** returns where a range input's value sits in its range, from 0 to 10: the `step` `attachSounds` plays `slide` with. For a slider of your own, `playSound("slide", { step })` does the same.

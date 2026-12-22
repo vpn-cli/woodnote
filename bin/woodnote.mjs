@@ -18,6 +18,7 @@ Options:
   --rate <hertz>    samples per second (default: 48000)
   --bits <depth>    16 (default), 24, or 32 for floating point
   --normalize       raise every file by the same amount, so the loudest peaks at -1 dBFS
+  --seed <number>   write the same files every time (without it, each export differs a little)
   --import <file>   load a module first, such as one that calls defineSound
   -h, --help        show this
 
@@ -40,6 +41,7 @@ try {
       rate: { type: "string", default: "48000" },
       bits: { type: "string", default: "16" },
       normalize: { type: "boolean", default: false },
+      seed: { type: "string" },
       import: { type: "string", multiple: true, default: [] },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -94,6 +96,8 @@ const scale = oneOf("scale", options.scale, woodnote.SCALE_NAMES);
 const bitDepth = Number(oneOf("bit depth", options.bits, ["16", "24", "32"]));
 const rate = Number(options.rate);
 if (!Number.isInteger(rate) || rate < 8000 || rate > 192000) fail(`--rate takes samples per second from 8000 to 192000, not "${options.rate}".`);
+const seed = options.seed === undefined ? undefined : Number(options.seed);
+if (seed !== undefined && !Number.isInteger(seed)) fail(`--seed takes a whole number, not "${options.seed}".`);
 woodnote.configureSound({ storageKey: null, kit, key, scale });
 
 for (const file of options.import) {
@@ -120,7 +124,7 @@ const files = names.flatMap((name) =>
 );
 
 const rendered = [];
-for (const { name, step, file } of files) rendered.push({ file, audio: await renderForFile(name, step, rate) });
+for (const { name, step, file } of files) rendered.push({ file, audio: await renderForFile(name, step, rate, seed) });
 
 let gain = 1;
 if (options.normalize) {
@@ -135,7 +139,7 @@ if (options.normalize) {
 
 await mkdir(options.out, { recursive: true });
 for (const { file, audio } of rendered) {
-  await writeFile(join(options.out, file), woodnote.encodeWav(audio, { bitDepth, gain }));
+  await writeFile(join(options.out, file), woodnote.encodeWav(audio, { bitDepth, gain, seed }));
 }
 
 const raised = options.normalize ? `, raised ${(20 * Math.log10(gain)).toFixed(1)} dB` : "";
