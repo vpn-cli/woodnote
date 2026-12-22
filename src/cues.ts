@@ -16,6 +16,14 @@ export const PRESSABLE =
 const SILENT = "[data-sound='custom'], [data-sound='none']";
 const GROUP = "[role='tablist'], [role='radiogroup'], [role='listbox'], [role='group'], [role='toolbar']";
 
+/** Groups whose choice arrow keys move without a press. */
+export const CHOICES = "[role='tablist'], [role='radiogroup'], [role='listbox']";
+
+/** The option chosen in a group of them, if one is. */
+export function chosenIn(group: Element): Element | null {
+  return group.querySelector("[aria-selected='true'], [aria-checked='true']");
+}
+
 export function isSilenced(el: Element) {
   return el.closest(SILENT) !== null;
 }
@@ -26,13 +34,35 @@ function peers(el: Element, selector: string): Element[] {
   return group ? Array.from(group.querySelectorAll(selector)) : [el];
 }
 
-export function cueFor(el: Element): Cue | null {
-  if (isSilenced(el) || el.matches(":disabled, [aria-disabled='true']")) return null;
+/** Whether `el` makes no sound: silenced, or disabled. */
+function isQuiet(el: Element) {
+  return isSilenced(el) || el.matches(":disabled, [aria-disabled='true']");
+}
 
+/** The sound `el` names with data-sound, if it names one. */
+function namedCue(el: Element): Cue | null {
   const named = el.getAttribute("data-sound");
-  if (named && hasSound(named)) {
-    return { name: named, step: Number(el.getAttribute("data-sound-step")) || 0 };
-  }
+  return named && hasSound(named) ? { name: named, step: Number(el.getAttribute("data-sound-step")) || 0 } : null;
+}
+
+/** A tab, radio or option being chosen: `select`, on the note of its place among the others. */
+function choosing(el: Element): Cue {
+  const role = el.getAttribute("role");
+  const kind = role ? `[role='${role}']` : "[aria-selected], [aria-checked]";
+  return { name: "select", step: Math.max(0, peers(el, kind).indexOf(el)) };
+}
+
+/** The sound for a tab, radio or option that has just been chosen without a press, by arrow key. */
+export function choiceCue(el: Element): Cue | null {
+  if (isQuiet(el)) return null;
+  return namedCue(el) ?? choosing(el);
+}
+
+export function cueFor(el: Element): Cue | null {
+  if (isQuiet(el)) return null;
+
+  const named = namedCue(el);
+  if (named) return named;
 
   if (el.tagName === "SUMMARY") {
     return { name: (el.parentElement as HTMLDetailsElement | null)?.open ? "collapse" : "expand" };
@@ -48,9 +78,7 @@ export function cueFor(el: Element): Cue | null {
 
   const chosen = el.getAttribute("aria-selected") ?? el.getAttribute("aria-checked");
   if (role === "tab" || role === "radio" || role === "option" || chosen !== null) {
-    if (chosen === "true") return { name: "tap" };
-    const kind = role ? `[role='${role}']` : "[aria-selected], [aria-checked]";
-    return { name: "select", step: Math.max(0, peers(el, kind).indexOf(el)) };
+    return chosen === "true" ? { name: "tap" } : choosing(el);
   }
 
   const pressed = el.getAttribute("aria-pressed");

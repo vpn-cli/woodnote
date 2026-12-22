@@ -1,5 +1,8 @@
-import { PRESSABLE, cueFor, isSilenced, radioStep, slideStep, type Cue } from "./cues.js";
+import { CHOICES, PRESSABLE, choiceCue, chosenIn, cueFor, isSilenced, radioStep, slideStep, type Cue } from "./cues.js";
 import { isSoundLive, playSound, primeSound } from "./sounds.js";
+
+/** The keys that move the choice in a tab list, radio group or list box. */
+const MOVES = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
 
 /** Where an element sits across the screen, from 0 at the left edge to 1 at the right. */
 function across(el: Element) {
@@ -67,13 +70,42 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
     }
   };
 
-  // Radio buttons and checkboxes are heard when they change, by click or by arrow key.
+  // Radio buttons, checkboxes and drop-down lists are heard when they change, by click or by key.
   const handleChange = (event: Event) => {
-    const input = event.target;
-    if (!(input instanceof HTMLInputElement) || isSilenced(input)) return;
+    const input = event.target as Element | null;
+    if (!input?.closest || isSilenced(input)) return;
+    if (input.tagName === "SELECT") {
+      const list = input as HTMLSelectElement;
+      if (!list.multiple) playSound("select", { x: across(list), step: Math.max(0, list.selectedIndex) });
+      return;
+    }
+    if (!(input instanceof HTMLInputElement)) return;
     const x = across(input.closest("label") ?? input);
     if (input.type === "radio") playSound("select", { x, step: radioStep(input) });
     else if (input.type === "checkbox") playSound(input.checked ? "select" : "deselect", { x, step: 2 });
+  };
+
+  // In a tab list, radio group or list box, arrow keys can move the choice with no press at all. The
+  // page moves it in its own time (some libraries wait a tick to move focus first), so the group is
+  // watched for a moment after the key for the choice to change.
+  const handleArrow = (event: Event) => {
+    if (!MOVES.has((event as KeyboardEvent).key) || typeof MutationObserver === "undefined") return;
+    const group = (event.target as Element | null)?.closest?.(CHOICES);
+    if (!group) return;
+    const before = chosenIn(group);
+    const watch = new MutationObserver(() => {
+      const now = chosenIn(group);
+      if (!now || now === before) return;
+      stop();
+      const cue = choiceCue(now);
+      if (cue) playSound(cue.name, { x: across(now), step: cue.step });
+    });
+    const stop = () => {
+      watch.disconnect();
+      clearTimeout(timer);
+    };
+    const timer = setTimeout(stop, 250);
+    watch.observe(group, { subtree: true, attributes: true, attributeFilter: ["aria-selected", "aria-checked"] });
   };
 
   // A slider is heard as its value moves, once for each tenth of its range it reaches, and not for
@@ -115,6 +147,7 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
     ["focusin", noteSlider],
     ["click", handleClick],
     ["change", handleChange],
+    ["keydown", handleArrow],
     ["input", handleInput],
     ["pointerup", wake],
     ["keydown", wake],

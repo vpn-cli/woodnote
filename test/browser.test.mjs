@@ -388,6 +388,44 @@ test("a slider is heard as it reaches each tenth of its range, not for every val
   assert.ok((await startedBy(page, () => page.keyboard.press("ArrowRight"))) > 0, "no sound at 55");
 });
 
+test("an arrow key that moves the choice in a tab list is heard, at once or a tick later; focus alone is not", async () => {
+  await page.evaluate(() => {
+    for (const how of ["at-once", "a-tick-later", "focus-only"]) {
+      const tabs = [0, 1, 2].map((i) => `<button role="tab" aria-selected="${i === 0}" tabindex="${i ? -1 : 0}">Tab ${i}</button>`);
+      document.body.insertAdjacentHTML("beforeend", `<div role="tablist" id="${how}">${tabs.join("")}</div>`);
+      const list = document.getElementById(how);
+      list.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowRight") return;
+        const all = [...list.children];
+        const next = all[(all.indexOf(document.activeElement) + 1) % all.length];
+        const choose = () => {
+          next.focus();
+          if (how !== "focus-only") for (const tab of all) tab.setAttribute("aria-selected", String(tab === next));
+        };
+        // Some libraries move focus, and the choice with it, in a timer of their own.
+        if (how === "a-tick-later") setTimeout(choose);
+        else choose();
+      });
+    }
+  });
+  const arrow = async (how) => {
+    await page.focus(`#${how} [role=tab]`);
+    return startedBy(page, () => page.keyboard.press("ArrowRight"));
+  };
+  assert.ok((await arrow("at-once")) > 0, "a choice moved at once wasn't heard");
+  assert.ok((await arrow("a-tick-later")) > 0, "a choice moved a tick later wasn't heard");
+  assert.equal(await arrow("focus-only"), 0, "moving focus alone made a sound");
+  await page.evaluate(() => document.querySelectorAll("[role=tablist]").forEach((list) => list.remove()));
+});
+
+test("choosing in a drop-down list is heard", async () => {
+  await page.evaluate(() =>
+    document.body.insertAdjacentHTML("beforeend", "<select id='pick'><option>One</option><option>Two</option></select>")
+  );
+  assert.ok((await startedBy(page, () => page.selectOption("#pick", "Two"))) > 0);
+  await page.evaluate(() => document.getElementById("pick").remove());
+});
+
 test("hover is silent unless attachSounds was asked for it", async () => {
   await page.mouse.move(1, 1);
   assert.equal(await startedBy(page, () => page.hover("#press")), 0);

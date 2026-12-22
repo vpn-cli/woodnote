@@ -75,6 +75,8 @@ In Next.js and other React Server Components setups, `<SoundToggle />` can go st
 | A single `aria-pressed` button                    | acts as a switch                                                                      |
 | `<summary>` or `aria-expanded`                    | `expand` or `collapse`                                                                |
 | `<input type="radio">`, `<input type="checkbox">` | heard when they change, by click or arrow key                                         |
+| `<select>`                                        | `select` when its choice changes, with a note set by the option's place               |
+| Arrow keys in a tab list, radio group or list box | `select` when they move the choice; moving focus alone is silent                      |
 | `<input type="range">`                            | `slide` as it moves, once for each tenth of its range, its note rising with the value |
 | Disabled (`disabled` or `aria-disabled="true"`)   | nothing                                                                               |
 
