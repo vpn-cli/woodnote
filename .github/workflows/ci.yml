@@ -24,6 +24,8 @@ jobs:
       - run: npm run typecheck
       # The browser test uses the Chrome that GitHub's Ubuntu runners come with.
       - run: npm test
+      # Minified and gzipped sizes, each under its budget.
+      - run: node scripts/size.mjs
 
   # The same browser test in Firefox and WebKit (Safari's engine), Playwright's builds of them.
   other-browsers:

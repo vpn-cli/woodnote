@@ -52,7 +52,8 @@
     "levels": "npm run build && node scripts/levels.mjs",
     "test:browser": "npm run build && node scripts/test-browser.mjs",
     "review": "npm run build && node scripts/serve.mjs",
-    "report": "npm run build && node scripts/report.mjs"
+    "report": "npm run build && node scripts/report.mjs",
+    "size": "npm run build && node scripts/size.mjs"
   },
   "peerDependencies": {
     "node-web-audio-api": ">=2",
@@ -68,6 +69,7 @@
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
+    "esbuild": "^0.28.2",
     "jsdom": "^31.3.0",
     "node-web-audio-api": "^2.3.0",
     "playwright-core": "^1.66.1",
