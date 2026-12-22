@@ -1,0 +1,15 @@
+/*
+ * The affectUI components read their colours from --aui-* variables. The demo page is built on affectUI's own
+ * neutral palette, so only text, surface, border, focus and font come from the page; the rest keep the
+ * components' defaults. Dark mode: the page puts a "dark" class on <html>, which the components' dark rules follow.
+ */
+:root {
+  --aui-ink: var(--ink);
+  --aui-muted: var(--ink-2);
+  --aui-surface: var(--surface);
+  --aui-border: var(--line-2);
+  --aui-focus: var(--focus);
+  --aui-font: var(--sans);
+  /* placeholders a little darker than affectUI's, still lighter than a value */
+  --aui-placeholder: color-mix(in srgb, var(--ink-2) 82%, var(--surface));
+}

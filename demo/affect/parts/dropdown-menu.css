@@ -1,0 +1,254 @@
+/* dropdown-menu, from affectUI (MIT, © 2026 Florian Höller), ported to plain HTML. */
+/* Colors and motion as variables – override them on .ui-dm (see Theming in the docs) */
+.ui-dm {
+  --ui-dm-surface: var(--aui-overlay, var(--aui-surface, #ffffff));
+  --ui-dm-ink: var(--aui-ink, #171717);
+  --ui-dm-text: var(--aui-ink, #262626);
+  --ui-dm-icon: var(--aui-muted, #8f8f8f);
+  --ui-dm-faint: var(--aui-placeholder, #a3a3a3);
+  --ui-dm-line: var(--aui-border, #ececec);
+  --ui-dm-glow: #f4f4f5;
+  --ui-dm-danger: var(--aui-danger, #d92d20);
+  --ui-dm-danger-glow: color-mix(in srgb, var(--aui-red, #f04438) 8%, transparent);
+  --ui-dm-shadow: var(--aui-shadow-popover, 0 0 0 1px rgba(0, 0, 0, 0.06), 0 18px 40px -12px rgba(0, 0, 0, 0.18), 0 4px 12px -4px rgba(0, 0, 0, 0.06));
+  --ui-dm-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+  --ui-dm-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  --ui-dm-radius: calc(var(--aui-radius-lg, 10px) + 4px);
+  --ui-dm-row-radius: calc(var(--aui-radius-sm, 5px) + 4px);
+
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+/* The menu: a white card in the top layer, a 1px edge and a deeper drop */
+.ui-dm__panel {
+  position: fixed;
+  inset: auto;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 180px;
+  /* Fits its content up to 320px – long items shorten with … (full text on hover) instead of stretching it; the width prop lifts the cap */
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  margin: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: var(--ui-dm-radius);
+  background: var(--ui-dm-surface);
+  box-shadow: var(--ui-dm-shadow);
+  color: var(--ui-dm-ink);
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 400;
+  text-align: start;
+  overflow: visible;
+  -webkit-font-smoothing: antialiased;
+  transform-origin: top left;
+  animation: ui-dm-in 220ms var(--ui-dm-ease) both;
+}
+.ui-dm__panel::backdrop { display: none; }
+.ui-dm__panel[data-align="end"] { transform-origin: top right; }
+.ui-dm__panel[data-side="top"] { transform-origin: bottom left; animation-name: ui-dm-in-up; }
+.ui-dm__panel[data-side="top"][data-align="end"] { transform-origin: bottom right; }
+.ui-dm__panel[data-side="right"] { transform-origin: top left; animation-name: ui-dm-in-side; animation-duration: 160ms; }
+.ui-dm__panel[data-side="left"] { transform-origin: top right; animation-name: ui-dm-in-side; animation-duration: 160ms; }
+
+.ui-dm__title { display: block; flex: none; padding: 7px 10px 5px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ui-dm-icon); }
+
+/* The rows; a long menu scrolls inside the card */
+.ui-dm__list {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden; overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.ui-dm__list:focus { outline: none; }
+
+/* One soft highlight that glides between the rows */
+.ui-dm__glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: var(--ui-dm-row-radius);
+  background: var(--ui-dm-glow);
+  pointer-events: none;
+  transition: transform 180ms var(--ui-dm-ease), height 180ms var(--ui-dm-ease), background-color 120ms ease;
+}
+.ui-dm__glow[data-danger] { background: var(--ui-dm-danger-glow); }
+
+.ui-dm__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: var(--ui-dm-row-radius);
+  color: var(--ui-dm-text);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 120ms ease;
+}
+.ui-dm__item[data-rich] { min-height: 46px; padding: 7px 10px; }
+.ui-dm__item:focus { outline: none; color: var(--ui-dm-ink); }
+.ui-dm__item:focus-visible { outline: 2px solid var(--ui-dm-focus); outline-offset: -2px; }
+/* The item whose submenu is open keeps a highlight while the focus is in the submenu */
+.ui-dm__item[data-open] { color: var(--ui-dm-ink); }
+.ui-dm__item[data-open]:not(:focus) { background: var(--ui-dm-glow); }
+.ui-dm__item[aria-checked="true"] { color: var(--ui-dm-ink); font-weight: 500; }
+.ui-dm__item[data-danger], .ui-dm__item[data-danger]:focus { color: var(--ui-dm-danger); }
+.ui-dm__item[aria-disabled="true"] { color: var(--ui-dm-faint); cursor: default; }
+
+.ui-dm__icon { display: grid; flex: none; place-items: center; width: 16px; height: 16px; color: var(--ui-dm-icon); transition: color 120ms ease; }
+.ui-dm__icon > svg { display: block; width: 16px; height: 16px; }
+.ui-dm__icon[data-logo] > svg, .ui-dm__icon[data-logo] > img { width: 14px; height: 14px; }
+.ui-dm__item:focus .ui-dm__icon:not([data-logo]), .ui-dm__item[data-open] .ui-dm__icon:not([data-logo]) { color: var(--ui-dm-ink); }
+.ui-dm__item[data-danger] .ui-dm__icon { color: var(--ui-dm-danger); }
+.ui-dm__item[aria-disabled="true"] .ui-dm__icon { opacity: 0.5; color: var(--ui-dm-icon); }
+
+/* Long names stay on one line – the full name on hover */
+.ui-dm__label { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.ui-dm__text, .ui-dm__desc { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-dm__desc { font-size: 12.5px; line-height: 17px; font-weight: 400; color: var(--ui-dm-icon); }
+
+.ui-dm__kbd { flex: none; padding-left: 16px; font: inherit; font-size: 12px; font-weight: 400; letter-spacing: 0.04em; color: var(--ui-dm-faint); }
+.ui-dm__more, .ui-dm__check { display: grid; flex: none; place-items: center; width: 14px; height: 14px; }
+.ui-dm__more { color: var(--ui-dm-faint); }
+.ui-dm__check { color: var(--ui-dm-ink); }
+.ui-dm__more > svg, .ui-dm__check > svg { display: block; width: 14px; height: 14px; }
+.ui-dm__tick { stroke-dasharray: 1; animation: ui-dm-draw 280ms 40ms var(--ui-dm-ease) both; }
+
+.ui-dm__sep { display: block; height: 1px; margin: 5px 4px; background: var(--ui-dm-line); }
+.ui-dm__empty { display: block; padding: 6px 8px; color: var(--ui-dm-faint); }
+
+@keyframes ui-dm-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+@keyframes ui-dm-in-up { from { opacity: 0; transform: scale(0.96) translateY(4px); } }
+@keyframes ui-dm-in-side { from { opacity: 0; transform: scale(0.98); } }
+@keyframes ui-dm-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* Touch screens: rows a finger can hit */
+@media (pointer: coarse) {
+  .ui-dm__item { min-height: 40px; }
+  .ui-dm__item[data-rich] { min-height: 48px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dm__panel, .ui-dm__tick { animation-duration: 1ms; }
+  .ui-dm__glow, .ui-dm__item, .ui-dm__icon { transition-duration: 1ms; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-dm {
+  --ui-dm-surface: var(--aui-overlay, var(--aui-surface, #19191b));
+  --ui-dm-ink: var(--aui-ink, #ededed);
+  --ui-dm-text: var(--aui-ink, #e4e4e7);
+  --ui-dm-icon: var(--aui-muted, #8b8b92);
+  --ui-dm-faint: var(--aui-placeholder, #5c5c63);
+  --ui-dm-line: var(--aui-border, #2a2a2e);
+  --ui-dm-glow: #26262a;
+  --ui-dm-danger: var(--aui-danger, #ff8a7a);
+  --ui-dm-danger-glow: color-mix(in srgb, var(--aui-red, #ff6b5f) 14%, transparent);
+  --ui-dm-shadow: var(--aui-shadow-popover, 0 0 0 1px rgba(255, 255, 255, 0.06), 0 18px 40px -12px rgba(0, 0, 0, 0.6));
+  --ui-dm-focus: var(--aui-focus, rgba(77, 141, 255, 0.8));
+  color-scheme: dark;
+}
+
+/* Plain HTML: a closed menu stays in the page, hidden (React leaves it out until it opens) */
+.ui-dm__panel[hidden] { display: none; }
+
+/* Demo page only, not from affectUI: the list row and the two buttons that open the menus */
+.ui-dm-demo {
+  --ui-dm-demo-surface: var(--aui-surface, #ffffff);
+  --ui-dm-demo-ink: var(--aui-ink, #171717);
+  --ui-dm-demo-muted: var(--aui-muted, #8f8f8f);
+  --ui-dm-demo-line: var(--aui-border, #ececec);
+  --ui-dm-demo-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+}
+:where(.dark, [data-theme="dark"]) .ui-dm-demo {
+  --ui-dm-demo-surface: var(--aui-surface, #19191b);
+  --ui-dm-demo-ink: var(--aui-ink, #ededed);
+  --ui-dm-demo-muted: var(--aui-muted, #8b8b92);
+  --ui-dm-demo-line: var(--aui-border, #2a2a2e);
+  --ui-dm-demo-focus: var(--aui-focus, rgba(77, 141, 255, 0.8));
+}
+.ui-dm-demo {
+  display: grid;
+  gap: 8px;
+  font-family: var(--aui-font, system-ui, sans-serif);
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--ui-dm-demo-ink);
+}
+.ui-dm-demo__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 4px; }
+.ui-dm-demo__heading { font-size: 12px; font-weight: 500; color: var(--ui-dm-demo-muted); }
+.ui-dm-demo__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px 10px 10px;
+  border-radius: 12px;
+  background: var(--ui-dm-demo-surface);
+  box-shadow: 0 0 0 1px var(--ui-dm-demo-line), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.ui-dm-demo__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-dm-demo-ink) 5%, transparent);
+  color: var(--ui-dm-demo-muted);
+}
+.ui-dm-demo__icon > svg { width: 16px; height: 16px; }
+.ui-dm-demo__name { display: grid; flex: 1; min-width: 0; }
+.ui-dm-demo__title { overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.ui-dm-demo__meta { font-size: 12px; line-height: 16px; color: var(--ui-dm-demo-muted); }
+.ui-dm-demo__sort, .ui-dm-demo__more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-dm-demo-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.ui-dm-demo__sort { padding: 0 6px 0 8px; }
+.ui-dm-demo__more { width: 28px; padding: 0; }
+.ui-dm-demo__sort > svg { width: 14px; height: 14px; }
+.ui-dm-demo__more > svg { width: 16px; height: 16px; }
+.ui-dm-demo__value { color: var(--ui-dm-demo-ink); font-weight: 500; }
+:is(.ui-dm-demo__sort, .ui-dm-demo__more)[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--ui-dm-demo-ink) 7%, transparent);
+  color: var(--ui-dm-demo-ink);
+}
+@media (hover: hover) {
+  :is(.ui-dm-demo__sort, .ui-dm-demo__more):hover {
+    background: color-mix(in srgb, var(--ui-dm-demo-ink) 7%, transparent);
+    color: var(--ui-dm-demo-ink);
+  }
+}
+:is(.ui-dm-demo__sort, .ui-dm-demo__more):focus-visible { outline: 2px solid var(--ui-dm-demo-focus); outline-offset: 2px; }

@@ -1,0 +1,140 @@
+/* tooltip, from affectUI (MIT, © 2026 Florian Höller), ported to plain HTML. */
+/* Colors and motion as variables – override them on .ui-tip (see Theming in the docs) */
+.ui-tip {
+  --ui-tip-bg: #171717;
+  --ui-tip-ink: #ffffff;
+  --ui-tip-muted: rgba(255, 255, 255, 0.72);
+  --ui-tip-key: rgba(255, 255, 255, 0.14);
+  --ui-tip-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.32), 0 2px 6px -2px rgba(0, 0, 0, 0.12);
+  --ui-tip-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1));
+
+  /* A small dark label in the top layer – it fits its text and wraps at 240px */
+  position: fixed;
+  inset: auto;
+  z-index: 1001;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(240px, calc(100vw - 16px));
+  margin: 0;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: var(--aui-radius-sm, 8px);
+  background: var(--ui-tip-bg);
+  box-shadow: var(--ui-tip-shadow);
+  color: var(--ui-tip-ink);
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  text-align: start;
+  white-space: normal;
+  overflow: visible;
+  -webkit-font-smoothing: antialiased;
+  animation: ui-tip-in 160ms var(--ui-tip-ease) both;
+}
+.ui-tip::backdrop { display: none; }
+.ui-tip__text { min-width: 0; overflow-wrap: anywhere; }
+/* The shortcut: a small key chip, never broken across lines */
+.ui-tip__keys {
+  flex: none;
+  align-self: center;
+  margin: 0 -3px 0 0;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--ui-tip-key);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  font-feature-settings: "tnum";
+  letter-spacing: 0.02em;
+  color: var(--ui-tip-muted);
+  white-space: nowrap;
+}
+
+/* It drifts in 3px from the trigger's side; a neighbour in the skip-delay window shows at once */
+.ui-tip[data-side="bottom"] { animation-name: ui-tip-in-down; }
+.ui-tip[data-side="left"] { animation-name: ui-tip-in-left; }
+.ui-tip[data-side="right"] { animation-name: ui-tip-in-right; }
+.ui-tip[data-instant] { animation: none; }
+@keyframes ui-tip-in { from { opacity: 0; transform: translateY(3px); } }
+@keyframes ui-tip-in-down { from { opacity: 0; transform: translateY(-3px); } }
+@keyframes ui-tip-in-left { from { opacity: 0; transform: translateX(3px); } }
+@keyframes ui-tip-in-right { from { opacity: 0; transform: translateX(-3px); } }
+
+/* Touch screens (a tablet with a mouse or pen): a little larger type */
+@media (pointer: coarse) {
+  .ui-tip { padding: 6px 10px; font-size: 13.5px; line-height: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-tip { animation: none; }
+}
+
+/* Dark mode: a light label – follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-tip {
+  --ui-tip-bg: #fafafa;
+  --ui-tip-ink: #171717;
+  --ui-tip-muted: rgba(0, 0, 0, 0.6);
+  --ui-tip-key: rgba(0, 0, 0, 0.07);
+  --ui-tip-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color-scheme: dark;
+}
+
+/* Plain HTML: a closed label stays in the page, hidden (React leaves it out until it shows) */
+.ui-tip[hidden] { display: none; }
+
+/* Demo page only, not from affectUI: an install line and the buttons the labels name */
+.ui-tip-demo {
+  --ui-tip-demo-surface: var(--aui-surface, #ffffff);
+  --ui-tip-demo-ink: var(--aui-ink, #171717);
+  --ui-tip-demo-muted: var(--aui-muted, #8f8f8f);
+  --ui-tip-demo-line: var(--aui-border, #ececec);
+  --ui-tip-demo-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+}
+:where(.dark, [data-theme="dark"]) .ui-tip-demo {
+  --ui-tip-demo-surface: var(--aui-surface, #19191b);
+  --ui-tip-demo-ink: var(--aui-ink, #ededed);
+  --ui-tip-demo-muted: var(--aui-muted, #8b8b92);
+  --ui-tip-demo-line: var(--aui-border, #2a2a2e);
+  --ui-tip-demo-focus: var(--aui-focus, rgba(77, 141, 255, 0.8));
+}
+.ui-tip-demo { display: flex; align-items: center; gap: 4px; min-width: 0; font-family: var(--aui-font, system-ui, sans-serif); }
+.ui-tip-demo__cmd {
+  flex: 1;
+  min-width: 0;
+  margin-right: 4px;
+  padding: 6px 10px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--ui-tip-demo-surface);
+  box-shadow: 0 0 0 1px var(--ui-tip-demo-line);
+  color: var(--ui-tip-demo-ink);
+  font: 13px/20px ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ui-tip-demo__btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-tip-demo-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.ui-tip-demo__btn > svg { width: 16px; height: 16px; }
+@media (hover: hover) {
+  .ui-tip-demo__btn:hover { background: color-mix(in srgb, var(--ui-tip-demo-ink) 7%, transparent); color: var(--ui-tip-demo-ink); }
+}
+.ui-tip-demo__btn:focus-visible { outline: 2px solid var(--ui-tip-demo-focus); outline-offset: 2px; }
