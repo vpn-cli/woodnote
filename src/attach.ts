@@ -1,4 +1,4 @@
-import { PRESSABLE, cueFor, isSilenced, radioStep, slideStep } from "./cues.js";
+import { PRESSABLE, cueFor, isSilenced, radioStep, slideStep, type Cue } from "./cues.js";
 import { isSoundLive, playSound, primeSound } from "./sounds.js";
 
 /** Where an element sits across the screen, from 0 at the left edge to 1 at the right. */
@@ -18,8 +18,9 @@ export interface AttachOptions {
 
 /**
  * Gives every press under `root` (the whole document by default) a sound that fits it, heard on the
- * press, from the side of the screen it happened on. Radio buttons and checkboxes are heard when they
- * change, and sliders as they move. Returns a function that removes the listeners.
+ * press, from the side of the screen it happened on. A touch is heard when it turns out to be a tap,
+ * so scrolling makes no sound. Radio buttons and checkboxes are heard when they change, and sliders as
+ * they move. Returns a function that removes the listeners.
  */
 export function attachSounds(root?: Document | Element | null, { hover = false }: AttachOptions = {}): () => void {
   const target: EventTarget | null = root ?? (typeof document === "undefined" ? null : document);
@@ -32,16 +33,38 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
     if (cue) playSound(cue.name, { x: x ?? across(el), step: cue.step });
   };
 
+  // A finger that lands on a link may be starting a scroll, so a touch is heard on the click it turns
+  // into, and not at all if it turns into a scroll. Its sound is still chosen as the finger lands, when
+  // a mouse press's is, before the control has changed.
+  let touched: { el: Element; cue: Cue } | null = null;
+
   const handlePointer = (event: Event) => {
     const pointer = event as PointerEvent;
+    touched = null;
     if (pointer.button !== 0) return;
+    if (pointer.pointerType === "touch") {
+      const el = (pointer.target as Element | null)?.closest?.(PRESSABLE);
+      const cue = el ? cueFor(el) : null;
+      if (el && cue) touched = { el, cue };
+      return;
+    }
     press(pointer.target, pointer.clientX / window.innerWidth);
   };
 
-  // Enter or Space on a button or link arrives as a click with no pointer behind it.
+  const handleCancel = () => {
+    touched = null;
+  };
+
   const handleClick = (event: Event) => {
     const click = event as MouseEvent;
-    if (click.isTrusted && click.detail === 0) press(click.target);
+    if (!click.isTrusted) return;
+    // Enter or Space on a button or link arrives as a click with no pointer behind it.
+    if (click.detail === 0) return press(click.target);
+    const touch = touched;
+    touched = null;
+    if (touch && (click.target as Element | null)?.closest?.(PRESSABLE) === touch.el) {
+      playSound(touch.cue.name, { x: click.clientX / window.innerWidth, step: touch.cue.step });
+    }
   };
 
   // Radio buttons and checkboxes are heard when they change, by click or by arrow key.
@@ -88,6 +111,7 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
   const listeners: [string, (event: Event) => void][] = [
     ["pointerdown", handlePointer],
     ["pointerdown", noteSlider],
+    ["pointercancel", handleCancel],
     ["focusin", noteSlider],
     ["click", handleClick],
     ["change", handleChange],

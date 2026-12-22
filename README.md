@@ -78,7 +78,7 @@ In Next.js, call the hooks from a client component (one marked `"use client"`), 
 | `<input type="range">`                            | `slide` as it moves, once for each tenth of its range, its note rising with the value |
 | Disabled (`disabled` or `aria-disabled="true"`)   | nothing                                                                               |
 
-Each sound comes from the side of the screen the press was on. Keyboard presses (Enter and Space) are heard too.
+Each sound comes from the side of the screen the press was on. Keyboard presses (Enter and Space) are heard too. On a touch screen a press is heard when the finger lifts, so a finger that lands on a link to scroll the page makes no sound.
 
 Hover sounds are off unless you ask for them, since a page with many controls makes a lot of them:
 

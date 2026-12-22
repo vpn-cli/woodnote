@@ -388,6 +388,39 @@ test("with hover on, a hover is heard once audio runs, and never starts it", asy
   await hoverPage.close();
 });
 
+test("on a touch screen, a scroll that starts on a link is silent and a tap is heard", async () => {
+  const phone = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
+  const touchPage = await phone.newPage();
+  touchPage.on("pageerror", (error) => errors.push(error.message));
+  await touchPage.goto(`http://127.0.0.1:${server.address().port}/test/page.html`);
+  await touchPage.waitForFunction(() => "woodnote" in window);
+  await touchPage.evaluate(() => {
+    const links = Array.from({ length: 80 }, (_, i) => `<a href="#to-${i}" style="display:block;padding:20px">Link ${i}</a>`);
+    document.body.insertAdjacentHTML("afterbegin", `<nav id="links">${links.join("")}</nav>`);
+    window.woodnote.primeSound(true);
+  });
+  await touchPage.waitForFunction(() => window.woodnote.isSoundLive(), null, { timeout: 3000 });
+
+  const cdp = await phone.newCDPSession(touchPage);
+  const touch = (type, y) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 120, y }] });
+  const swipe = async () => {
+    await touch("touchStart", 500);
+    for (let y = 490; y >= 200; y -= 10) {
+      await touch("touchMove", y);
+      await touchPage.waitForTimeout(8);
+    }
+    await touch("touchEnd", 200);
+    await touchPage.waitForTimeout(300);
+  };
+  assert.equal(await startedBy(touchPage, swipe), 0, "a scroll made a sound");
+  assert.ok((await touchPage.evaluate(() => scrollY)) > 100, "the swipe didn't scroll");
+
+  await touchPage.evaluate(() => scrollTo(0, 0));
+  assert.ok((await startedBy(touchPage, () => touchPage.tap("#links a"))) > 0, "a tap made no sound");
+  await phone.close();
+});
+
 test("defining a built-in name replaces that sound, in attachSounds too", async () => {
   const own = await browser.newPage();
   own.on("pageerror", (error) => errors.push(error.message));
