@@ -6,6 +6,8 @@ export {
   primeSound,
   prepareSound,
   isSoundLive,
+  isSoundUnlocked,
+  stopSounds,
   toggleSound,
   renderSound,
 } from "./sounds.js";

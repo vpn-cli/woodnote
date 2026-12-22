@@ -27,7 +27,7 @@ bindSoundToggle(document.querySelector("#sound"));
 form.addEventListener("submit", () => playSound("success"));
 ```
 
-Sounds are on until the visitor turns them off, and that choice is remembered in `localStorage`, and followed at once by every other open tab of the site. To start with them off, so only a visitor who turns them on hears anything, call `configureSound({ defaultOn: false })`; a choice the visitor has already made is kept either way. Browsers usually allow sound only after the first press on a page, so nothing plays before that. A sound asked for before then is dropped rather than played late with that press; for one that should wait, such as a sound for the page arriving, use [`playOnArrival`](#api). After 30 seconds with nothing to play, woodnote suspends its audio so the sound card can rest, and the next sound wakes it.
+Sounds are on until the visitor turns them off, and that choice is remembered in `localStorage`, and followed at once by every other open tab of the site. To start with them off, so only a visitor who turns them on hears anything, call `configureSound({ defaultOn: false })`; a choice the visitor has already made is kept either way. Browsers usually allow sound only after the first press on a page, so nothing plays before that. A sound asked for before then is dropped rather than played late with that press; for one that should wait, such as a sound for the page arriving, give it longer: `playSound("landing", { waitMs: 8000 })`. After 30 seconds with nothing to play, woodnote suspends its audio so the sound card can rest, and the next sound wakes it.
 
 ### React
 
@@ -188,7 +188,7 @@ playSound(coin);
 <button data-sound="coin">Collect</button>
 ```
 
-`defineSound(name, recipe)` makes a sound from the instruments woodnote's own sounds are made from. It plays in the key and scale in use, on the kit in use and in the same room, so it agrees with everything else. `playSound`, `renderSound`, `playOnArrival` and `data-sound` all take its name.
+`defineSound(name, recipe)` makes a sound from the instruments woodnote's own sounds are made from. It plays in the key and scale in use, on the kit in use and in the same room, so it agrees with everything else. `playSound`, `renderSound` and `data-sound` all take its name.
 
 `play` runs each time the sound plays, and gets the instruments. Each tuned one takes a frequency in hertz, and `note(n)` gives the notes of the scale, so the sound changes key along with the rest. Every instrument also takes `at`, when it starts in seconds after the sound does (default 0), and `level`, how loud from 0 to 2, where 1 is how loud woodnote's own sounds play it (default 1).
 
@@ -262,7 +262,8 @@ const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
 
 ```ts
 import {
-  playSound, // (name, { x?, step?, force? }) => void
+  playSound, // (name, { x?, step?, force?, volume?, waitMs? }) => void
+  stopSounds, // () => void
   attachSounds, // (root?: Document | Element | null, { hover? }) => () => void
   bindSoundToggle, // (button, { onChange? }) => () => void
   toggleSound, // () => boolean
@@ -271,10 +272,8 @@ import {
   onSoundChange, // (listener: (on: boolean) => void) => () => void
   configureSound, // ({ storageKey?, volume?, kit?, key?, scale?, defaultOn? }) => void
   getSoundConfig, // () => { storageKey, volume, kit, key, scale, defaultOn }
-  primeSound, // (force?: boolean) => void
-  prepareSound, // () => void
-  playOnArrival, // (name, waitMs) => void
-  isSoundLive, // () => boolean
+  prepareSound, // (force?: boolean) => void
+  isSoundUnlocked, // () => boolean
   renderSound, // (name, options?, seconds?) => Promise<AudioBuffer>
   defineSound, // (name, { room?, play }) => name
   exportSound, // (name, { step?, sampleRate?, bitDepth?, gain? }) => Promise<Uint8Array>
@@ -288,7 +287,8 @@ import {
 } from "woodnote";
 ```
 
-- **`playSound(name, options)`** plays a sound. `x` is where it happened across the screen, from 0 (left) to 1 (right). `step` is its place in a row, which picks the note for `select` and `page-in`. `force` plays it even with sounds off, for something the visitor asked to hear.
+- **`playSound(name, options)`** plays a sound. `x` is where it happened across the screen, from 0 (left) to 1 (right). `step` is its place in a row, which picks the note for `select` and `page-in`. `force` plays it even with sounds off, for something the visitor asked to hear. `volume`, from 0 to 1, plays it quieter than usual. `waitMs` is how long it may wait for the visitor's first press while the browser is holding audio (default 500); a sound for the page arriving can wait longer, and plays with that press.
+- **`stopSounds()`** stops every sound that is playing, over 30 ms. Sounds played after it are heard as usual.
 - **`attachSounds(root, options)`** listens for presses, changes and slider moves under `root` (the whole document by default) and returns a function that stops listening. `{ hover: true }` adds [hover sounds](#how-presses-are-heard).
 - **`bindSoundToggle(button, { onChange })`** makes a button the sound switch: `role="switch"`, an `aria-checked` that follows the setting, and `toggleSound()` on press. `attachSounds` leaves it alone, so a press is heard once. Returns a function that unbinds it.
 - **`toggleSound()`** turns sounds on or off, remembers the choice and returns it. It plays `sound-on`, or stops whatever is playing and plays `sound-off`.
@@ -296,15 +296,16 @@ import {
 - **`onSoundChange(listener)`** calls `listener` whenever sounds are turned on or off.
 - **`configureSound({ storageKey, volume, kit, key, scale, defaultOn })`** sets the `localStorage` key for the visitor's choice (default `"woodnote"`, or `null` to remember nothing), the overall volume from 0 to 1 (sounds already playing follow it), the [kit, key and scale](#kits-keys-and-scales), and whether sounds are on for a visitor who hasn't chosen yet (`defaultOn`, default `true`). Fields you leave out keep their current value.
 - **`getSoundConfig()`** returns the settings in use.
-- **`primeSound()`** wakes audio from inside a gesture. `attachSounds` does this for you.
-- **`prepareSound()`** builds the audio engine ahead of a sound that has to be on time, at a moment when nothing else is happening.
-- **`playOnArrival(name, waitMs)`** plays a sound as the page loads. A browser won't play it before the visitor has pressed something, so it waits up to `waitMs` for that first press and plays then.
+- **`prepareSound(force)`** gets sound ready ahead of one that has to be on time: it builds the audio engine, and starts audio if the browser would let it yet. Call it at a quiet moment, or inside a press for a sound that comes after a wait, such as a reply from the network. `force` does it even with sounds off. `attachSounds` does this on every press, so most pages don't need it.
+- **`isSoundUnlocked()`** tells whether the browser lets the page make sound: false until the visitor's first press on the page, true after.
 - **`renderSound(name, options, seconds)`** renders a sound offline into an `AudioBuffer`, to measure it without a speaker.
 - **`defineSound(name, { room, play })`** makes a [sound of your own](#your-own-sounds) from woodnote's instruments and returns its name.
 - **`exportSound(name, options)`** renders a sound as a [WAV file](#audio-files), in the kit, key and scale in use, and returns its bytes. `step` picks the note, `sampleRate` defaults to 48000, `bitDepth` is 16 (default, dithered), 24, or 32 for floating point, and `gain` multiplies every sample. In Node it needs a Web Audio implementation such as node-web-audio-api.
 - **`encodeWav(audio, { bitDepth, gain })`** writes any `AudioBuffer`, such as one from `renderSound`, as a WAV file.
 - **`cueFor(element)`** returns the sound `attachSounds` would play for an element, or `null`.
 - **`slideStep(input)`** returns where a range input's value sits in its range, from 0 to 10: the `step` `attachSounds` plays `slide` with. For a slider of your own, `playSound("slide", { step })` does the same.
+
+Older names still work and will stay until 1.0: `primeSound` is `prepareSound`, `isSoundLive` is `isSoundUnlocked`, and `playOnArrival(name, waitMs)` is `playSound(name, { waitMs })`.
 
 ## License
 

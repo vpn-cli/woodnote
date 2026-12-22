@@ -68,3 +68,11 @@ test("without Web Audio, playing and listening do nothing and throw nothing", ()
   document.querySelector("button").click();
   detach();
 });
+
+test("the older names still work, as the newer ones", async () => {
+  const woodnote = await import("../dist/index.js");
+  assert.equal(woodnote.primeSound, woodnote.prepareSound);
+  assert.equal(woodnote.isSoundLive, woodnote.isSoundUnlocked);
+  assert.equal(typeof woodnote.playOnArrival, "function");
+  woodnote.playOnArrival("landing", 1000);
+});

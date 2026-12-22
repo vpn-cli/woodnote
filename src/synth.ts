@@ -154,7 +154,7 @@ export function buildEngine(ctx: BaseAudioContext, kit: Kit, level: number): Eng
 }
 
 /** One sound's way out: placed left or right, with some of it sent to the room. */
-export function voice(e: Engine, pan: number, room: number): AudioNode {
+export function voice(e: Engine, pan: number, room: number): GainNode {
   const input = e.ctx.createGain();
   let tail: AudioNode = input;
   if (pan !== 0 && typeof e.ctx.createStereoPanner === "function") {

@@ -297,6 +297,16 @@ test("rendering a sound that doesn't exist warns and renders silence", async () 
   assert.match(said[0], /no sound called "nowhere"/);
 });
 
+test("a sound's own volume scales it", async () => {
+  const ratio = await page.evaluate(async () => {
+    const { renderSound } = window.woodnote;
+    const peakOf = async (options) =>
+      (await renderSound("notice", options)).getChannelData(0).reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+    return (await peakOf({ volume: 0.5 })) / (await peakOf({}));
+  });
+  assert.ok(ratio > 0.4 && ratio < 0.6, `ratio ${ratio}`);
+});
+
 test("volume scales what is rendered", async () => {
   const [full, half] = await page.evaluate(async () => {
     const { renderSound, configureSound } = window.woodnote;
@@ -610,6 +620,26 @@ test("audio rests after a while with nothing to play, and the next sound wakes i
   assert.ok(seen.started > 0 && seen.heard > -60, `the next sound wasn't heard (${seen.heard.toFixed(1)} dB)`);
 });
 
+test("stopSounds stops what is playing, and the next sound is heard", async () => {
+  const listening = await listeningPage();
+  const heard = await listening.evaluate(async () => {
+    const { playSound, stopSounds } = window.woodnote;
+    playSound("landing");
+    await wait(500);
+    const playing = peak();
+    stopSounds();
+    await wait(300);
+    const stopped = peak();
+    playSound("notice");
+    await wait(100);
+    return { playing, stopped, next: peak() };
+  });
+  await listening.close();
+  assert.ok(heard.playing > -40, `landing was quiet (${heard.playing.toFixed(1)} dB)`);
+  assert.ok(heard.stopped < -100, `still heard after stopSounds (${heard.stopped.toFixed(1)} dB)`);
+  assert.ok(heard.next > -50, `the next sound wasn't heard (${heard.next.toFixed(1)} dB)`);
+});
+
 test("a new volume reaches a sound already playing", async () => {
   const listening = await listeningPage();
   const [before, after] = await listening.evaluate(async () => {
@@ -626,28 +656,41 @@ test("a new volume reaches a sound already playing", async () => {
   assert.ok(after < -100, `still heard at volume 0 (${after.toFixed(1)} dB)`);
 });
 
-test("a sound asked for while the browser holds audio is dropped, not played late on the first press", async () => {
+/**
+ * Holds audio as a browser does before the visitor's first press: suspended, with resume() refused.
+ * `window.resumes` counts the times it was asked to start. Runs in the page.
+ */
+function holdAudio() {
+  let pressed = false;
+  window.resumes = 0;
+  addEventListener("pointerdown", (event) => event.isTrusted && (pressed = true), true);
+  const Real = window.AudioContext;
+  window.AudioContext = class extends Real {
+    constructor(options) {
+      super(options);
+      if (!pressed) super.suspend();
+    }
+    resume() {
+      window.resumes++;
+      return pressed ? super.resume() : Promise.reject(new DOMException("held", "NotAllowedError"));
+    }
+  };
+}
+
+/** A test page with audio held, and the engine built. */
+async function heldPage() {
   const held = await browser.newPage();
   held.on("pageerror", (error) => errors.push(error.message));
-  await held.addInitScript(() => {
-    // As a browser does before the visitor's first press: audio stays suspended and resume() is refused.
-    let pressed = false;
-    addEventListener("pointerdown", (event) => event.isTrusted && (pressed = true), true);
-    const Real = window.AudioContext;
-    window.AudioContext = class extends Real {
-      constructor(options) {
-        super(options);
-        if (!pressed) super.suspend();
-      }
-      resume() {
-        return pressed ? super.resume() : Promise.reject(new DOMException("held", "NotAllowedError"));
-      }
-    };
-  });
+  await held.addInitScript(holdAudio);
   await held.goto(`http://127.0.0.1:${server.address().port}/test/page.html`);
   await held.waitForFunction(() => "woodnote" in window);
   await held.evaluate(() => window.woodnote.prepareSound());
   await held.waitForTimeout(300);
+  return held;
+}
+
+test("a sound asked for while the browser holds audio is dropped, not played late on the first press", async () => {
+  const held = await heldPage();
 
   const asked = async () => {
     await held.evaluate(() => ["error", "success", "complete"].forEach((name) => window.woodnote.playSound(name)));
@@ -662,6 +705,36 @@ test("a sound asked for while the browser holds audio is dropped, not played lat
   const second = await startedBy(held, press);
   assert.ok(first > 0, "the first press wasn't heard");
   assert.equal(first, second, "the first press played more than a press does");
+  await held.close();
+});
+
+test("before the visitor's first press audio isn't asked to start, and a sound given waitMs waits for it", async () => {
+  const held = await browser.newPage();
+  held.on("pageerror", (error) => errors.push(error.message));
+  await held.addInitScript(holdAudio);
+  // From the page itself: Playwright's evaluate counts as a press, and would let audio start.
+  await held.addInitScript(() =>
+    addEventListener("load", () => {
+      window.pressedBefore = navigator.userActivation.hasBeenActive;
+      const { prepareSound, playSound } = window.woodnote;
+      prepareSound();
+      playSound("tap");
+      playSound("success", { waitMs: 5000 });
+    })
+  );
+  await held.goto(`http://127.0.0.1:${server.address().port}/test/page.html`);
+  await held.waitForTimeout(1200);
+  const { asked, pressedBefore } = await held.evaluate(() => ({ asked: window.resumes, pressedBefore: window.pressedBefore }));
+  assert.equal(pressedBefore, false, "the page had been pressed before the test began");
+  // A refused resume() only prints a warning in Chrome's console.
+  assert.equal(asked, 0, "audio was asked to start before any press");
+  const press = async () => {
+    await held.click("#press");
+    await held.waitForTimeout(200);
+  };
+  const first = await startedBy(held, press);
+  const second = await startedBy(held, press);
+  assert.ok(first > second, `the waiting sound didn't play with the first press (${first} sources, then ${second})`);
   await held.close();
 });
 

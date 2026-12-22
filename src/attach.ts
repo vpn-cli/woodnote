@@ -1,5 +1,5 @@
 import { CHOICES, PRESSABLE, choiceCue, chosenIn, cueFor, isSilenced, radioStep, slideStep, type Cue } from "./cues.js";
-import { isSoundLive, playSound, primeSound } from "./sounds.js";
+import { isSoundUnlocked, playSound, prepareSound } from "./sounds.js";
 
 /** The keys that move the choice in a tab list, radio group or list box. */
 const MOVES = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
@@ -134,11 +134,11 @@ export function attachSounds(root?: Document | Element | null, { hover = false }
     const el = (pointer.target as Element | null)?.closest?.(PRESSABLE) ?? null;
     if (el === hovered) return;
     hovered = el;
-    if (el && isSoundLive() && cueFor(el)) playSound("hover", { x: pointer.clientX / window.innerWidth });
+    if (el && isSoundUnlocked() && cueFor(el)) playSound("hover", { x: pointer.clientX / window.innerWidth });
   };
 
   // A phone lets audio start only once a touch ends, so every gesture also wakes it.
-  const wake = () => primeSound();
+  const wake = () => prepareSound();
 
   const listeners: [string, (event: Event) => void][] = [
     ["pointerdown", handlePointer],

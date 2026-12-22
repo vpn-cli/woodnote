@@ -79,6 +79,13 @@ export interface SoundOptions {
   step?: number;
   /** Play even with sounds turned off, for something the visitor asked to hear. */
   force?: boolean;
+  /** How loud, from 0 to 1, as a share of how loud it usually plays. Default 1. */
+  volume?: number;
+  /**
+   * If the browser is still holding audio, how long the sound may wait for the visitor's first press, in
+   * milliseconds, before it is dropped. Default 500. A sound for the page arriving can wait longer.
+   */
+  waitMs?: number;
 }
 
 export function isSoundName(value: string): value is SoundName {
@@ -466,20 +473,18 @@ const RECIPES: Record<SoundName, Recipe> = {
   },
 };
 
-function perform(e: Engine, name: PlayableSound, at: number, { x, step = 0 }: SoundOptions) {
+function perform(e: Engine, name: PlayableSound, at: number, { x, step = 0, volume }: SoundOptions) {
   const pan = x === undefined ? 0 : (Math.min(1, Math.max(0, x)) * 2 - 1) * 0.5;
   const place = Math.max(0, Math.round(step));
   const own = definedSounds.get(name);
-  if (own) {
-    try {
-      own.play(toolsFor(e, voice(e, pan, own.room * e.kit.room.send), at, place));
-    } catch (error) {
-      console.error(`woodnote: the sound "${name}" couldn't play.`, error);
-    }
-    return;
+  const out = voice(e, pan, (own ?? RECIPES[name as SoundName]).room * e.kit.room.send);
+  if (volume !== undefined) out.gain.value = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1;
+  if (!own) return RECIPES[name as SoundName].play(e, out, at, place);
+  try {
+    own.play(toolsFor(e, out, at, place));
+  } catch (error) {
+    console.error(`woodnote: the sound "${name}" couldn't play.`, error);
   }
-  const recipe = RECIPES[name as SoundName];
-  recipe.play(e, voice(e, pan, recipe.room * e.kit.room.send), at, place);
 }
 
 /* Playing */
@@ -528,16 +533,17 @@ function retire(e: Engine) {
   setTimeout(() => e.master.disconnect(), FADE * 1000 + 50);
 }
 
-/** Stops every sound that is playing. The next one starts on a fresh engine. */
-function stopAll() {
+/** Stops every sound that is playing, over 30 ms. Sounds played after it are heard as usual. */
+export function stopSounds() {
   if (!engine) return;
   retire(engine);
+  // The next sound starts on a fresh engine.
   engine = null;
 }
 
 // Turning sounds off silences what is already playing, not only what comes next.
 onSoundChange((on) => {
-  if (!on) stopAll();
+  if (!on) stopSounds();
 });
 
 // A new volume reaches sounds already playing, as a knob would.
@@ -551,8 +557,18 @@ onVolumeChange(() => {
 });
 
 /**
+ * Whether the browser would let audio start now: once the visitor has pressed something on the page.
+ * Asking before that does nothing but print a warning in Chrome's console. A browser that can't say
+ * is asked anyway.
+ */
+function mayStart() {
+  const activation = typeof navigator === "undefined" ? undefined : navigator.userActivation;
+  return activation ? activation.hasBeenActive : true;
+}
+
+/**
  * The engine, built when there is none and rebuilt, on the same audio context, when the kit changes.
- * `wake` asks the browser to start audio, which only works in a gesture.
+ * `wake` asks the browser to start audio, once it would.
  */
 function liveEngine(wake = true): Engine | null {
   if (typeof window === "undefined") return null;
@@ -579,25 +595,34 @@ function liveEngine(wake = true): Engine | null {
     if (engine) retire(engine);
     engine = buildEngine(context, kit, level());
   }
-  if (wake && context.state !== "running") void context.resume().catch(() => {});
+  if (wake && context.state !== "running" && (resting || mayStart())) void context.resume().catch(() => {});
   return engine;
 }
 
-/** Browsers hold audio until the visitor does something. Call this from any gesture. */
-export function primeSound(force = false) {
+/**
+ * Gets sound ready ahead of one that has to be on time: builds the engine, and starts audio if the
+ * browser would let it yet. Call it at a quiet moment, or inside a press for a sound that comes after
+ * a wait, such as a reply from the network. `force` does it even with sounds off, for a sound the
+ * visitor asked to hear. attachSounds does this on every press, so most pages never need it.
+ */
+export function prepareSound(force = false) {
   if (isSoundEnabled() || force) liveEngine();
 }
 
-/** Whether the browser is letting the page make sound right now. */
-export function isSoundLive() {
+/**
+ * Whether the browser lets the page make sound: false until the visitor's first press on the page,
+ * true after it.
+ */
+export function isSoundUnlocked() {
   // Resting is woodnote's own pause: the browser would still let it play.
   return context?.state === "running" || resting;
 }
 
-/** Builds the engine ahead of a sound that must be on time, at a moment when nothing is moving. */
-export function prepareSound() {
-  if (isSoundEnabled()) liveEngine(false);
-}
+/** @deprecated Use `prepareSound`, which now does the same, from a press or not. */
+export const primeSound = prepareSound;
+
+/** @deprecated Use `isSoundUnlocked`, the same thing under a clearer name. */
+export const isSoundLive = isSoundUnlocked;
 
 /** How long a sound asked for while the browser holds audio may wait for it. Any later, it is stale. */
 const FRESH_MS = 500;
@@ -631,14 +656,9 @@ function playWhenLive(name: PlayableSound, options: SoundOptions, waitMs: number
   ctx.addEventListener("statechange", hear);
 }
 
-/**
- * Plays a sound as the page arrives. A browser lets a page make sound by itself only once the visitor
- * has pressed something on the site, so on a first visit it can't be heard yet. Then it waits for the
- * visitor's first press and plays with it, if that comes within `waitMs`.
- */
+/** @deprecated Use `playSound(name, { waitMs })`, which does the same. */
 export function playOnArrival(name: PlayableSound, waitMs: number) {
-  if (!known(name) || !isSoundEnabled() || !liveEngine(false)) return;
-  playWhenLive(name, {}, waitMs);
+  playSound(name, { waitMs });
 }
 
 export function playSound(name: PlayableSound, options: SoundOptions = {}) {
@@ -650,7 +670,8 @@ export function playSound(name: PlayableSound, options: SoundOptions = {}) {
   const gap = name.startsWith("key") ? 12 : 40;
   if (now - (lastPlayed.get(name) ?? -Infinity) < gap) return;
   lastPlayed.set(name, now);
-  playWhenLive(name, options, FRESH_MS);
+  const waitMs = options.waitMs;
+  playWhenLive(name, options, typeof waitMs === "number" && waitMs >= 0 ? waitMs : FRESH_MS);
 }
 
 /**
