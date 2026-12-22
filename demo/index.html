@@ -783,9 +783,10 @@
         <div class="code-pair">
           <div>
             <h3>Any page</h3>
-            <pre><code>import { attachSounds, playSound } from "woodnote";
+            <pre><code>import { attachSounds, bindSoundToggle, playSound } from "woodnote";
 
 attachSounds();
+bindSoundToggle(document.querySelector("#sound"));
 
 form.addEventListener("submit", () =&gt; {
   playSound("success");
@@ -793,16 +794,11 @@ form.addEventListener("submit", () =&gt; {
           </div>
           <div>
             <h3>React</h3>
-            <pre><code>import { useSoundCues, useSoundEnabled } from "woodnote/react";
+            <pre><code>import { SoundToggle, useSoundCues } from "woodnote/react";
 
 function App() {
   useSoundCues();
-  const [on, toggle] = useSoundEnabled();
-  return (
-    &lt;button role="switch" aria-checked={on} onClick={toggle}&gt;
-      Sound
-    &lt;/button&gt;
-  );
+  return &lt;SoundToggle className="sound" /&gt;;
 }</code></pre>
           </div>
         </div>
@@ -816,14 +812,12 @@ function App() {
     <script type="module">
       import {
         attachSounds,
+        bindSoundToggle,
         configureSound,
         cueFor,
         getSoundConfig,
-        isSoundEnabled,
-        onSoundChange,
         playSound,
         slideStep,
-        toggleSound,
       } from "../dist/index.js";
 
       const GROUPS = [
@@ -938,11 +932,7 @@ function App() {
       document.getElementById("key").addEventListener("change", (event) => retune({ key: event.target.value }));
 
       // The page's own controls.
-      const sound = document.getElementById("sound");
-      const showSound = (on) => sound.setAttribute("aria-checked", String(on));
-      showSound(isSoundEnabled());
-      onSoundChange(showSound);
-      sound.addEventListener("click", () => say(toggleSound() ? "sound-on" : "sound-off"));
+      bindSoundToggle(document.getElementById("sound"), { onChange: (on) => say(on ? "sound-on" : "sound-off") });
 
       // Light or dark: the saved choice, else the system's. The switch plays woodnote's own theme sounds.
       const theme = document.getElementById("theme");
