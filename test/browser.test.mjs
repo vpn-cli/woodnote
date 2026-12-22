@@ -206,23 +206,31 @@ test("at places a part in time and level scales it", async () => {
   assert.ok(half / full > 0.45 && half / full < 0.55, `ratio ${half / full}`);
 });
 
-test("a sound at the start of a render is as loud as the same sound later", async () => {
-  // A new limiter in Chrome holds a short sound down for its first 0.15s; renders must wait it out.
-  const [early, late] = await page.evaluate(async () => {
-    const { defineSound, renderSound } = window.woodnote;
+test("the first sound through a new engine is as loud as the same sound later", async () => {
+  // A new limiter in Chrome holds the first sound through it down, as much as 15 dB. A file is the
+  // hardest case: its sound starts at the very first sample.
+  const gaps = await page.evaluate(async () => {
+    const { defineSound, renderSound, exportSound } = window.woodnote;
     const twice = defineSound("twice", {
       play: ({ blip }) => {
         blip(800, { decay: 0.03 });
         blip(800, { at: 0.5, decay: 0.03 });
       },
     });
-    const data = (await renderSound(twice, {}, 1)).getChannelData(0);
-    const half = Math.round(0.4 * 44100);
-    const peak = (part) => part.reduce((most, s) => Math.max(most, Math.abs(s)), 0);
-    return [peak(data.subarray(0, half)), peak(data.subarray(half))];
+    const gap = (data) => {
+      const half = Math.round(0.4 * 44100);
+      const peak = (part) => part.reduce((most, s) => Math.max(most, Math.abs(s)), 0);
+      return 20 * Math.log10(peak(data.subarray(0, half)) / peak(data.subarray(half)));
+    };
+    const rendered = (await renderSound(twice, {}, 1)).getChannelData(0);
+    // Float samples after the 44-byte header, left and right in turn.
+    const stereo = new Float32Array((await exportSound(twice, { sampleRate: 44100, bitDepth: 32 })).buffer, 44);
+    const left = stereo.filter((_, i) => i % 2 === 0);
+    return { rendered: gap(rendered), exported: gap(left) };
   });
-  const gap = 20 * Math.log10(early / late);
-  assert.ok(Math.abs(gap) < 1, `the first blip is ${gap.toFixed(1)} dB from the second`);
+  for (const [where, gap] of Object.entries(gaps)) {
+    assert.ok(Math.abs(gap) < 1, `${where}, the first blip is ${gap.toFixed(1)} dB from the second`);
+  }
 });
 
 test("exportSound makes a WAV file in the browser, and refuses a sound that doesn't exist", async () => {

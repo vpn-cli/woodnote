@@ -114,6 +114,15 @@ export function buildEngine(ctx: BaseAudioContext, kit: Kit, level: number): Eng
   limiter.ratio.value = 12;
   limiter.attack.value = 0.002;
   limiter.release.value = 0.1;
+  // A new limiter in Chrome starts fully pressed down and lets go over its release, holding the first
+  // sound 5 to 12 dB down: the first press on a page, or the first after a kit changes. For its first
+  // 100 ms it is slow to press down and quick to let go, so nothing in that time is held under it.
+  // (0.001, not 0, in case a browser divides by it.)
+  const now = ctx.currentTime;
+  limiter.attack.setValueAtTime(1, now);
+  limiter.attack.setValueAtTime(0.002, now + 0.1);
+  limiter.release.setValueAtTime(0.001, now);
+  limiter.release.setValueAtTime(0.1, now + 0.1);
   const master = ctx.createGain();
   master.gain.value = level;
   limiter.connect(master).connect(ctx.destination);
