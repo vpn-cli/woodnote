@@ -233,7 +233,7 @@ That writes every sound to a `woodnote-sounds` folder, as loud as a page plays i
 | `--normalize`     | Raises every file by the same amount, so the loudest peaks at -1 dBFS and the rest keep their balance |
 | `--import <file>` | Loads a module first, such as one that calls `defineSound`, so [your own sounds](#your-own-sounds) are written too |
 
-Node has no Web Audio of its own, so the command renders with [node-web-audio-api](https://www.npmjs.com/package/node-web-audio-api), which needs Node 22 or newer. It is large, about 47 MB with a build for every platform, so woodnote doesn't install it for you. To run the command once without installing either: `npx -p woodnote -p node-web-audio-api woodnote export`.
+Node has no Web Audio of its own, so the command renders with [node-web-audio-api](https://www.npmjs.com/package/node-web-audio-api), which needs Node 22 or newer. It is large, about 47 MB with a build for every platform, so woodnote doesn't install it for you. On Linux it needs PipeWire's and ALSA's libraries, which a desktop has; on a server or in CI, install them first (on Ubuntu 24.04, `sudo apt-get install libpipewire-0.3-0t64 libasound2t64`). To run the command once without installing either: `npx -p woodnote -p node-web-audio-api woodnote export`.
 
 Sounds made for a page are quiet, with peaks around -20 dBFS, so they sit under everything else on it. In an app, use `--normalize`, or turn them up in your player. Like a press on a page, each file is a little different every time you export it.
 
