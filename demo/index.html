@@ -8,33 +8,106 @@
       name="description"
       content="Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. No audio files to load."
     />
+    <script>
+      // Applies a saved theme before the page paints, so it never flashes the other one.
+      try {
+        const saved = localStorage.getItem("woodnote-demo-theme");
+        if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+      } catch {}
+    </script>
     <style>
+      /*
+       * Parchment by day and a deep teal night, each with soft hues of its own: sage for anything
+       * that is on, one hue per group of sounds, and bars in the colour of the kit being played.
+       */
       :root {
-        --paper: #f3eee4;
-        --paper-2: #ebe4d6;
-        --ink: #221d17;
-        --ink-2: #5f564b;
-        --line: #d8cfbf;
-        --wood: #8c3f24;
-        --wood-hi: #a9532f;
-        --wood-lo: #6d2f1a;
-        --focus: #1f5fbf;
+        --paper: #f4f1ea;
+        --paper-2: #ebe7dd;
+        --ink: #28302c;
+        --ink-2: #5b655f;
+        --line: #dbd6ca;
+        --accent: #4d7d63;
+        --focus: #3b6c94;
+        --bar-dim: 1;
+        --tint: 8%;
+        --edge: 32%;
+        --sage: #5e8b6f;
+        --lake: #4f7fa8;
+        --honey: #a87a2e;
+        --teal: #3f8a8a;
+        --clay: #b56a52;
+        --plum: #876a99;
+        --rose: #a95f78;
+        --slate: #66788f;
+        --olive: #7c8a3e;
+        /* the bars: rosewood for wood, sea glass, heather wool, cartridge blue */
+        --wood-lo: #93603c;
+        --wood: #b37a50;
+        --wood-hi: #cf996c;
         --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
         --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
         --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
         color-scheme: light;
       }
+      :root[data-kit="glass"] {
+        --wood-lo: #5f8f96;
+        --wood: #86b3b7;
+        --wood-hi: #b3d6d6;
+      }
+      :root[data-kit="felt"] {
+        --wood-lo: #84606f;
+        --wood: #a3808f;
+        --wood-hi: #c2a1ae;
+      }
+      :root[data-kit="chip"] {
+        --wood-lo: #5b6b8f;
+        --wood: #7a8bb0;
+        --wood-hi: #9eaccc;
+      }
+      /* The visitor's choice (the Dark switch) wins; without one, the system setting decides. */
+      :root[data-theme="dark"] {
+        --paper: #152024;
+        --paper-2: #1d2a2f;
+        --ink: #e1e6e0;
+        --ink-2: #9fada8;
+        --line: #2b3a3f;
+        --accent: #8cc0a2;
+        --focus: #92bfe2;
+        --bar-dim: 0.86;
+        --tint: 14%;
+        --edge: 45%;
+        --sage: #8fbf9f;
+        --lake: #8ab5db;
+        --honey: #d6ae68;
+        --teal: #7cc3c0;
+        --clay: #df9a82;
+        --plum: #b9a0cb;
+        --rose: #d996ac;
+        --slate: #a3b3c8;
+        --olive: #b6c27a;
+        color-scheme: dark;
+      }
       @media (prefers-color-scheme: dark) {
-        :root {
-          --paper: #1b1814;
-          --paper-2: #24201b;
-          --ink: #efe8dc;
-          --ink-2: #b2a795;
-          --line: #3a342c;
-          --wood: #a4512f;
-          --wood-hi: #bf6a44;
-          --wood-lo: #7c3a20;
-          --focus: #7fb0ff;
+        :root:not([data-theme="light"]) {
+          --paper: #152024;
+          --paper-2: #1d2a2f;
+          --ink: #e1e6e0;
+          --ink-2: #9fada8;
+          --line: #2b3a3f;
+          --accent: #8cc0a2;
+          --focus: #92bfe2;
+          --bar-dim: 0.86;
+          --tint: 14%;
+          --edge: 45%;
+          --sage: #8fbf9f;
+          --lake: #8ab5db;
+          --honey: #d6ae68;
+          --teal: #7cc3c0;
+          --clay: #df9a82;
+          --plum: #b9a0cb;
+          --rose: #d996ac;
+          --slate: #a3b3c8;
+          --olive: #b6c27a;
           color-scheme: dark;
         }
       }
@@ -44,6 +117,7 @@
       html {
         background: var(--paper);
         color: var(--ink);
+        transition: background-color 240ms ease, color 240ms ease;
         font: 16px/1.55 var(--sans);
         -webkit-text-size-adjust: 100%;
       }
@@ -108,7 +182,17 @@
         background: var(--ink-2);
       }
       .switch[aria-checked="true"]::before {
-        background: var(--wood);
+        background: var(--accent);
+      }
+      /* The theme switch's mark is a ring that fills in for dark. */
+      .theme::before {
+        box-sizing: border-box;
+        border: 1.5px solid var(--ink-2);
+        background: transparent;
+      }
+      .theme[aria-checked="true"]::before {
+        border-color: var(--accent);
+        background: var(--accent);
       }
 
       /* Hero */
@@ -214,12 +298,15 @@
       .bar::after {
         top: calc(50% + var(--cord) - 0.15625rem);
       }
+      .bar {
+        filter: brightness(var(--bar-dim));
+      }
       .bar:hover {
-        filter: brightness(1.08);
+        filter: brightness(calc(var(--bar-dim) * 1.08));
       }
       .bar.struck {
         transform: translateY(3px);
-        filter: brightness(1.18);
+        filter: brightness(calc(var(--bar-dim) * 1.18));
         transition-duration: 40ms;
       }
       .marimba-note {
@@ -321,11 +408,28 @@
         font-size: 0.8125rem;
         transition: background 120ms, border-color 120ms;
       }
-      .chip:hover {
-        border-color: var(--wood);
+      .group {
+        --hue: var(--ink-2);
       }
-      .chip:active {
-        background: var(--paper-2);
+      .group h3::before {
+        content: "";
+        display: inline-block;
+        width: 0.5rem;
+        height: 0.5rem;
+        margin-right: 0.5rem;
+        border-radius: 50%;
+        background: var(--hue);
+        vertical-align: 0.05em;
+      }
+      .groups .chip {
+        border-color: color-mix(in srgb, var(--hue) var(--edge), var(--line));
+        background: color-mix(in srgb, var(--hue) var(--tint), var(--paper));
+      }
+      .groups .chip:hover {
+        border-color: var(--hue);
+      }
+      .groups .chip:active {
+        background: color-mix(in srgb, var(--hue) 18%, var(--paper));
       }
 
       /* Automatic cues */
@@ -409,7 +513,7 @@
       input[type="radio"],
       input[type="checkbox"],
       input[type="range"] {
-        accent-color: var(--wood);
+        accent-color: var(--accent);
       }
       .cue input[type="range"] {
         width: 100%;
@@ -477,6 +581,7 @@
         }
       }
       @media (prefers-reduced-motion: reduce) {
+        html,
         .bar,
         .chip {
           transition: none;
@@ -494,6 +599,7 @@
         <nav>
           <a href="https://github.com/vpn-cli/woodnote">GitHub</a>
           <a href="https://www.npmjs.com/package/woodnote">npm</a>
+          <button class="switch theme" id="theme" role="switch" aria-checked="false" data-sound="custom">Dark</button>
           <button class="switch" id="sound" role="switch" aria-checked="true" data-sound="custom">Sound</button>
         </nav>
       </header>
@@ -704,21 +810,22 @@ function App() {
       } from "../dist/index.js";
 
       const GROUPS = [
-        ["Presses", ["tap", "hover", "select", "deselect", "slide", "expand", "collapse"]],
-        ["Movement", ["open", "close", "next", "prev", "grab", "drop", "page-out", "page-in"]],
-        ["Feedback", ["success", "copy", "notice", "warning", "error", "complete", "added", "like"]],
-        ["Messages", ["send", "receive"]],
-        ["Editing", ["delete", "undo"]],
-        ["Settings", ["theme-dark", "theme-light", "sound-on", "sound-off"]],
-        ["Media", ["play", "pause", "record"]],
-        ["Typing", ["key", "key-miss", "key-space", "key-back"]],
-        ["Arrival", ["landing"]],
+        ["Presses", ["tap", "hover", "select", "deselect", "slide", "expand", "collapse"], "sage"],
+        ["Movement", ["open", "close", "next", "prev", "grab", "drop", "page-out", "page-in"], "lake"],
+        ["Feedback", ["success", "copy", "notice", "warning", "error", "complete", "added", "like"], "honey"],
+        ["Messages", ["send", "receive"], "teal"],
+        ["Editing", ["delete", "undo"], "clay"],
+        ["Settings", ["theme-dark", "theme-light", "sound-on", "sound-off"], "plum"],
+        ["Media", ["play", "pause", "record"], "rose"],
+        ["Typing", ["key", "key-miss", "key-space", "key-back"], "slate"],
+        ["Arrival", ["landing"], "olive"],
       ];
 
       const groups = document.getElementById("groups");
-      for (const [title, names] of GROUPS) {
+      for (const [title, names, hue] of GROUPS) {
         const group = document.createElement("div");
         group.className = "group";
+        group.style.setProperty("--hue", `var(--${hue})`);
         const heading = document.createElement("h3");
         heading.textContent = title;
         const chips = document.createElement("div");
@@ -794,6 +901,7 @@ function App() {
       const retune = (change) => {
         configureSound(change);
         const { kit, key, scale } = getSoundConfig();
+        document.documentElement.dataset.kit = kit;
         tuningCode.textContent = `configureSound({ kit: "${kit}", key: "${key}", scale: "${scale}" });`;
         nameBars();
         playSound("success");
@@ -818,6 +926,24 @@ function App() {
       showSound(isSoundEnabled());
       onSoundChange(showSound);
       sound.addEventListener("click", () => say(toggleSound() ? "sound-on" : "sound-off"));
+
+      // Light or dark: the saved choice, else the system's. The switch plays woodnote's own theme sounds.
+      const theme = document.getElementById("theme");
+      const systemDark = matchMedia("(prefers-color-scheme: dark)");
+      const isDark = () => (document.documentElement.dataset.theme ?? (systemDark.matches ? "dark" : "light")) === "dark";
+      const showTheme = () => theme.setAttribute("aria-checked", String(isDark()));
+      showTheme();
+      systemDark.addEventListener("change", showTheme);
+      theme.addEventListener("click", () => {
+        const next = isDark() ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        try {
+          localStorage.setItem("woodnote-demo-theme", next);
+        } catch {}
+        showTheme();
+        playSound(`theme-${next}`);
+        say(`theme-${next}`);
+      });
 
       document.getElementById("copy").addEventListener("click", async (event) => {
         const button = event.currentTarget;
