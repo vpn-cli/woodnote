@@ -36,5 +36,6 @@ export function serve(port = 0) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv[1])) {
   const server = await serve(Number(process.env.PORT) || 4173);
-  console.log(`Demo: http://127.0.0.1:${server.address().port}/demo/`);
+  const at = `http://127.0.0.1:${server.address().port}`;
+  console.log(`Demo: ${at}/demo/\nListen to every sound: ${at}/review/`);
 }

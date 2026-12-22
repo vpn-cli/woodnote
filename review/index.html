@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>woodnote: listen to every sound</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: #171717;
+        --soft: #6b6b6b;
+        --line: #e5e5e5;
+        --paper: #ffffff;
+        --tint: #f6f6f5;
+        --keep: #2f7d4f;
+        --fix: #a86a12;
+        --cut: #b3372f;
+        font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #ececec;
+          --soft: #9a9a9a;
+          --line: #2c2c2c;
+          --paper: #121212;
+          --tint: #1b1b1b;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+      }
+      header,
+      main {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+      header {
+        padding-top: 28px;
+        padding-bottom: 8px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 6px;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 32px 0 8px;
+      }
+      p {
+        margin: 0 0 10px;
+        color: var(--soft);
+        max-width: 70ch;
+      }
+      kbd {
+        font: 12px ui-monospace, monospace;
+        border: 1px solid var(--line);
+        border-bottom-width: 2px;
+        border-radius: 4px;
+        padding: 0 4px;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin: 12px 0;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        border: 1px solid var(--line);
+        background: var(--paper);
+        border-radius: 8px;
+        padding: 4px 10px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: var(--tint);
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      tr:focus-visible {
+        outline: 2px solid #3b82f6;
+        outline-offset: 1px;
+      }
+      select,
+      input[type="text"] {
+        border: 1px solid var(--line);
+        background: var(--paper);
+        border-radius: 8px;
+        padding: 4px 8px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+      th,
+      td {
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+        padding: 6px 6px;
+        vertical-align: top;
+      }
+      th {
+        font-weight: 600;
+        font-size: 13px;
+        color: var(--soft);
+      }
+      tr.current {
+        background: var(--tint);
+      }
+      .name {
+        font: 600 14px ui-monospace, monospace;
+      }
+      .what {
+        color: var(--soft);
+        font-size: 13px;
+      }
+      .kits {
+        display: flex;
+        gap: 4px;
+      }
+      .kits button {
+        min-width: 52px;
+      }
+      .numbers {
+        font-size: 12px;
+        color: var(--soft);
+        white-space: nowrap;
+      }
+      .flag {
+        color: var(--cut);
+        font-weight: 600;
+      }
+      .verdict {
+        display: flex;
+        gap: 4px;
+      }
+      .verdict button[aria-pressed="true"][data-verdict="keep"] {
+        background: var(--keep);
+        border-color: var(--keep);
+        color: white;
+      }
+      .verdict button[aria-pressed="true"][data-verdict="fix"] {
+        background: var(--fix);
+        border-color: var(--fix);
+        color: white;
+      }
+      .verdict button[aria-pressed="true"][data-verdict="cut"] {
+        background: var(--cut);
+        border-color: var(--cut);
+        color: white;
+      }
+      td input[type="text"] {
+        width: 100%;
+        box-sizing: border-box;
+        min-width: 140px;
+      }
+      #progress {
+        color: var(--soft);
+      }
+      .pairs td:first-child {
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Listen to every sound</h1>
+      <p>
+        Each of woodnote's sounds, in each kit. Play them, on laptop speakers, a phone and headphones if you can, and
+        mark each one: <strong>keep</strong>, <strong>fix</strong> (say what in the note) or <strong>cut</strong>.
+        Your marks stay in this browser. When you're done, copy them and pass them on.
+      </p>
+      <p>
+        Keys: <kbd>↑</kbd> <kbd>↓</kbd> move between sounds, <kbd>1</kbd>–<kbd>4</kbd> play it in wood, glass, felt or
+        chip, <kbd>Space</kbd> plays it again, <kbd>K</kbd> keep, <kbd>F</kbd> fix, <kbd>C</kbd> cut, <kbd>N</kbd>
+        write a note.
+      </p>
+      <div class="bar">
+        <label>Key <select id="key"></select></label>
+        <label>Scale <select id="scale"></select></label>
+        <button id="copy" type="button">Copy my marks</button>
+        <button id="clear" type="button">Clear my marks</button>
+        <span id="progress" role="status"></span>
+      </div>
+    </header>
+    <main>
+      <table>
+        <thead>
+          <tr>
+            <th>Sound</th>
+            <th>Play</th>
+            <th>Measured (wood · glass · felt · chip)</th>
+            <th>Your mark</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody id="sounds"></tbody>
+      </table>
+      <h2>Sounds that measure alike</h2>
+      <p>
+        Pairs in the same kit whose spectrum and shape in time are close. Two sounds that measure alike may still be
+        heard as different; this is where to check that they are.
+      </p>
+      <table class="pairs">
+        <thead>
+          <tr>
+            <th>Kit</th>
+            <th>Pair</th>
+            <th>Likeness</th>
+            <th>Play</th>
+          </tr>
+        </thead>
+        <tbody id="pairs"></tbody>
+      </table>
+    </main>
+    <script type="module">
+      import { createWoodnote, KIT_NAMES, KEY_NAMES, SCALE_NAMES, SOUND_NAMES } from "../dist/index.js";
+      import { analyse, likeness } from "./analyse.js";
+
+      const WHAT = {
+        tap: "A soft wooden tick, for any press",
+        hover: "The faintest brush of air, as the mouse reaches a control",
+        select: "A mallet note that climbs with its place, for one option of several",
+        deselect: "A lower, shorter note",
+        slide: "A short, quiet note that climbs with a slider",
+        expand: "Air rising into a note",
+        collapse: "Air falling into a lower note",
+        open: "Something lifting off the page",
+        close: "Something settling back",
+        next: "Air moving right, then a note",
+        prev: "Air moving left, then a note",
+        play: "Two notes rising",
+        pause: "Two notes falling",
+        "page-out": "Leaving a page: air rising over a low chord",
+        "page-in": "Arriving on a page: two tines",
+        "theme-dark": "A lamp's pull cord, then notes falling",
+        "theme-light": "A lamp's pull cord, then notes rising",
+        "sound-on": "Three tines rising",
+        "sound-off": "Two notes falling",
+        success: "Two tines rising",
+        copy: "A click and two high tines",
+        send: "Air rushing up and away, a note and a far tine",
+        receive: "Two tines falling into place",
+        notice: "A single note",
+        warning: "One note twice, still in the key",
+        error: "Two notes falling, outside the key on purpose",
+        grab: "A quick swish up",
+        drop: "A soft low thud",
+        delete: "A dry crumple of air and two notes dropping a fifth",
+        undo: "Delete backwards: air rising and two notes climbing",
+        key: "A key press",
+        "key-miss": "A duller, lower key, for a wrong letter",
+        "key-space": "The space bar",
+        "key-back": "A light click for backspace",
+        complete: "Three notes rising and a tine",
+        record: "Four notes rising and three tines",
+        added: "A marimba run that lands at 0.65 s",
+        like: "A small pop, two notes and a tine",
+        landing: "A slow marimba phrase over a deep bass, about five seconds",
+      };
+      const STEP = { select: 2, slide: 6, "page-in": 1 };
+      const SHORT = { wood: "W", glass: "G", felt: "F", chip: "C" };
+      const STORE = "woodnote-review";
+
+      const marks = JSON.parse(localStorage.getItem(STORE) ?? "{}");
+      const save = () => localStorage.setItem(STORE, JSON.stringify(marks));
+
+      let tuning = { key: "D", scale: "major" };
+      const players = () =>
+        Object.fromEntries(KIT_NAMES.map((kit) => [kit, createWoodnote({ kit, storageKey: null, ...tuning })]));
+      let kits = players();
+      let current = 0;
+      let lastKit = "wood";
+
+      const keySelect = document.querySelector("#key");
+      const scaleSelect = document.querySelector("#scale");
+      for (const key of KEY_NAMES) keySelect.add(new Option(key, key, false, key === "D"));
+      for (const scale of SCALE_NAMES) scaleSelect.add(new Option(scale, scale, false, scale === "major"));
+      for (const select of [keySelect, scaleSelect]) {
+        select.addEventListener("change", () => {
+          tuning = { key: keySelect.value, scale: scaleSelect.value };
+          kits = players();
+        });
+      }
+
+      const play = (name, kit) => {
+        lastKit = kit;
+        for (const player of Object.values(kits)) player.stopSounds();
+        kits[kit].playSound(name, { force: true, step: STEP[name] ?? 0 });
+      };
+
+      const body = document.querySelector("#sounds");
+      const rows = SOUND_NAMES.map((name, index) => {
+        const row = document.createElement("tr");
+        row.tabIndex = -1;
+        row.dataset.name = name;
+        row.innerHTML = `
+          <td><div class="name">${name}</div><div class="what">${WHAT[name] ?? ""}</div></td>
+          <td><div class="kits">${KIT_NAMES.map(
+            (kit, i) => `<button type="button" data-kit="${kit}" title="${kit} (${i + 1})">${kit}</button>`
+          ).join("")}</div></td>
+          <td class="numbers">measuring…</td>
+          <td><div class="verdict">${["keep", "fix", "cut"]
+            .map((v) => `<button type="button" data-verdict="${v}" aria-pressed="false">${v}</button>`)
+            .join("")}</div></td>
+          <td><input type="text" aria-label="Note on ${name}" placeholder="What would make it better?" /></td>`;
+        row.querySelectorAll("[data-kit]").forEach((button) =>
+          button.addEventListener("click", () => {
+            current = index;
+            highlight();
+            play(name, button.dataset.kit);
+          })
+        );
+        row.querySelectorAll("[data-verdict]").forEach((button) =>
+          button.addEventListener("click", () => mark(name, button.dataset.verdict))
+        );
+        const note = row.querySelector("input");
+        note.value = marks[name]?.note ?? "";
+        note.addEventListener("input", () => {
+          marks[name] = { ...marks[name], note: note.value };
+          save();
+        });
+        body.append(row);
+        return row;
+      });
+
+      function mark(name, verdict) {
+        marks[name] = { ...marks[name], verdict: marks[name]?.verdict === verdict ? undefined : verdict };
+        save();
+        show();
+      }
+
+      function show() {
+        for (const row of rows) {
+          const verdict = marks[row.dataset.name]?.verdict;
+          row.querySelectorAll("[data-verdict]").forEach((b) =>
+            b.setAttribute("aria-pressed", String(b.dataset.verdict === verdict))
+          );
+        }
+        const done = SOUND_NAMES.filter((name) => marks[name]?.verdict).length;
+        document.querySelector("#copy").textContent = `Copy my marks (${done} of ${SOUND_NAMES.length})`;
+      }
+
+      function highlight() {
+        rows.forEach((row, i) => row.classList.toggle("current", i === current));
+      }
+
+      document.addEventListener("keydown", (event) => {
+        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+          if (event.key === "Escape") event.target.blur();
+          return;
+        }
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        const name = SOUND_NAMES[current];
+        const key = event.key.toLowerCase();
+        if (key === "arrowdown") current = Math.min(rows.length - 1, current + 1);
+        else if (key === "arrowup") current = Math.max(0, current - 1);
+        else if (["1", "2", "3", "4"].includes(key)) play(name, KIT_NAMES[Number(key) - 1]);
+        else if (key === " ") play(name, lastKit);
+        else if (key === "k") mark(name, "keep");
+        else if (key === "f") mark(name, "fix");
+        else if (key === "c") mark(name, "cut");
+        else if (key === "n") rows[current].querySelector("input").focus();
+        else return;
+        event.preventDefault();
+        highlight();
+        rows[current].scrollIntoView({ block: "nearest" });
+      });
+
+      document.querySelector("#copy").addEventListener("click", async () => {
+        const lines = SOUND_NAMES.map((name) => {
+          const { verdict = "unmarked", note = "" } = marks[name] ?? {};
+          return `- ${name}: ${verdict}${note ? ` (${note})` : ""}`;
+        });
+        const text = `woodnote sound review, ${tuning.key} ${tuning.scale}\n${lines.join("\n")}\n`;
+        try {
+          await navigator.clipboard.writeText(text);
+          document.querySelector("#progress").textContent = "Copied.";
+        } catch {
+          document.querySelector("#progress").textContent = "Couldn't copy here; the marks are in the console.";
+          console.log(text);
+        }
+      });
+      document.querySelector("#clear").addEventListener("click", () => {
+        if (!Object.keys(marks).length) return;
+        for (const name of Object.keys(marks)) delete marks[name];
+        save();
+        rows.forEach((row) => (row.querySelector("input").value = ""));
+        show();
+      });
+
+      show();
+      highlight();
+
+      // Measure every sound in every kit, one at a time, so the page stays responsive.
+      const measured = {};
+      const progress = document.querySelector("#progress");
+      const fmt = (m) =>
+        `${m.loudnessDb.toFixed(0)} dB, ${m.seconds.toFixed(2)} s${m.clicks ? `, <span class="flag">${m.clicks} click${m.clicks > 1 ? "s" : ""}</span>` : ""}`;
+      for (const [i, name] of SOUND_NAMES.entries()) {
+        measured[name] = {};
+        const cells = [];
+        for (const kit of KIT_NAMES) {
+          const player = createWoodnote({ kit, storageKey: null });
+          const buffer = await player.renderSound(name, { step: STEP[name] ?? 0, seed: 1 }, name === "landing" ? 8 : 3);
+          const m = analyse(buffer);
+          measured[name][kit] = m;
+          cells.push(`${SHORT[kit]} ${fmt(m)}`);
+        }
+        rows[i].querySelector(".numbers").innerHTML = cells.join("<br>");
+        progress.textContent = `Measured ${i + 1} of ${SOUND_NAMES.length}`;
+      }
+      progress.textContent = "";
+
+      const pairs = [];
+      for (const kit of KIT_NAMES) {
+        for (let a = 0; a < SOUND_NAMES.length; a++) {
+          for (let b = a + 1; b < SOUND_NAMES.length; b++) {
+            const [x, y] = [SOUND_NAMES[a], SOUND_NAMES[b]];
+            const score = likeness(measured[x][kit], measured[y][kit]);
+            if (score > 0.9) pairs.push({ kit, x, y, score });
+          }
+        }
+      }
+      pairs.sort((p, q) => q.score - p.score);
+      const pairBody = document.querySelector("#pairs");
+      for (const { kit, x, y, score } of pairs.slice(0, 30)) {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td>${kit}</td><td class="name">${x} · ${y}</td><td>${score.toFixed(3)}</td>
+          <td><div class="kits"><button type="button" data-play="${x}">${x}</button><button type="button" data-play="${y}">${y}</button></div></td>`;
+        row.querySelectorAll("[data-play]").forEach((b) => b.addEventListener("click", () => play(b.dataset.play, kit)));
+        pairBody.append(row);
+      }
+      if (!pairs.length) pairBody.innerHTML = `<tr><td colspan="4">No two sounds measure closer than 0.9.</td></tr>`;
+      window.reviewMeasured = measured;
+      window.reviewPairs = pairs;
+    </script>
+  </body>
+</html>

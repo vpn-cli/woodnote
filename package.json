@@ -50,7 +50,9 @@
     "demo": "npm run build && node scripts/serve.mjs",
     "prepublishOnly": "npm run typecheck && npm test",
     "levels": "npm run build && node scripts/levels.mjs",
-    "test:browser": "npm run build && node scripts/test-browser.mjs"
+    "test:browser": "npm run build && node scripts/test-browser.mjs",
+    "review": "npm run build && node scripts/serve.mjs",
+    "report": "npm run build && node scripts/report.mjs"
   },
   "peerDependencies": {
     "node-web-audio-api": ">=2",

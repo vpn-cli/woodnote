@@ -4,7 +4,7 @@ name: Demo page
 on:
   push:
     branches: [main]
-    paths: [demo/**, src/**, .github/workflows/pages.yml]
+    paths: [demo/**, review/**, src/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -35,6 +35,8 @@ jobs:
           sed 's#"\.\./dist/#"./dist/#' demo/index.html > _site/index.html
           cp -r dist _site/dist
           cp -r demo/affect demo/assets _site/
+          # The listening page, at /review/, beside the demo.
+          cp -r review _site/review
           grep -q '"./dist/index.js"' _site/index.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
