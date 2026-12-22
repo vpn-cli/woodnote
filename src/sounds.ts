@@ -571,11 +571,28 @@ export function toggleSound(): boolean {
   return next;
 }
 
-/** Renders one sound offline, to check its level and length without a speaker. An unknown name renders silence. */
-export function renderSound(name: PlayableSound, options: SoundOptions = {}, seconds = 2.5) {
-  const rate = 44100;
-  const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
+/**
+ * How long a new limiter takes to settle. Chrome's holds a sound down for its first 0.15s, as much as
+ * 7 dB for a short click, so a sound is rendered only once it has settled, as it is on a page.
+ */
+const SETTLE = 0.25;
+
+/**
+ * Renders one sound offline into `seconds` of stereo at `rate`, starting `lead` seconds before the
+ * sound does. An unknown name renders silence.
+ */
+export async function renderAt(name: PlayableSound, options: SoundOptions, seconds: number, rate: number, lead: number) {
+  const ctx = new OfflineAudioContext(2, Math.ceil(rate * (SETTLE + seconds)), rate);
   const e = buildEngine(ctx, KITS[getSoundConfig().kit], level());
-  if (known(name)) perform(e, name, 0.01, options);
-  return ctx.startRendering();
+  if (known(name)) perform(e, name, SETTLE, options);
+  const rendered = await ctx.startRendering();
+  const from = Math.round((SETTLE - lead) * rate);
+  const out = ctx.createBuffer(2, Math.ceil(rate * seconds), rate);
+  for (let c = 0; c < 2; c++) out.copyToChannel(rendered.getChannelData(c).subarray(from, from + out.length), c);
+  return out;
+}
+
+/** Renders one sound offline, to check its level and length without a speaker. It starts 10 ms in. An unknown name renders silence. */
+export function renderSound(name: PlayableSound, options: SoundOptions = {}, seconds = 2.5) {
+  return renderAt(name, options, seconds, 44100, 0.01);
 }

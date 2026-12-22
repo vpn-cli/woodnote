@@ -206,6 +206,25 @@ test("at places a part in time and level scales it", async () => {
   assert.ok(half / full > 0.45 && half / full < 0.55, `ratio ${half / full}`);
 });
 
+test("a sound at the start of a render is as loud as the same sound later", async () => {
+  // A new limiter in Chrome holds a short sound down for its first 0.15s; renders must wait it out.
+  const [early, late] = await page.evaluate(async () => {
+    const { defineSound, renderSound } = window.woodnote;
+    const twice = defineSound("twice", {
+      play: ({ blip }) => {
+        blip(800, { decay: 0.03 });
+        blip(800, { at: 0.5, decay: 0.03 });
+      },
+    });
+    const data = (await renderSound(twice, {}, 1)).getChannelData(0);
+    const half = Math.round(0.4 * 44100);
+    const peak = (part) => part.reduce((most, s) => Math.max(most, Math.abs(s)), 0);
+    return [peak(data.subarray(0, half)), peak(data.subarray(half))];
+  });
+  const gap = 20 * Math.log10(early / late);
+  assert.ok(Math.abs(gap) < 1, `the first blip is ${gap.toFixed(1)} dB from the second`);
+});
+
 test("rendering a sound that doesn't exist warns and renders silence", async () => {
   const { peak, said } = await page.evaluate(async () => {
     const said = [];
