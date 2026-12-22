@@ -10,6 +10,8 @@ woodnote follows [semantic versioning](https://semver.org) from 1.0.0 on: a mino
 
 ### Added
 
+- Tests in Firefox and WebKit as well as Chrome, on every push.
+- `npm run review`, a page that plays and measures every sound in every kit, and `npm run report`, `npm run size` and `npm run perf`. CI fails if a bundle grows past its budget.
 - `createWoodnote(config)` makes a woodnote with its own kit, key, scale, volume, storage key and sounds, for a widget or a part of a page that should sound different. The functions woodnote exports are the page's own woodnote.
 - `attachSounds`, `bindSoundToggle` and `exportSound` take `{ woodnote }`. In React, `<WoodnoteProvider value={woodnote}>` gives one to `useSoundCues`, `useSoundCuesRef`, `useSoundEnabled` and `<SoundToggle />`, and `useWoodnote()` returns the one in use.
 - `hasSound(name)` tells whether a sound can be played.
@@ -24,6 +26,9 @@ woodnote follows [semantic versioning](https://semver.org) from 1.0.0 on: a mino
 
 - `stopSounds()`, turning sound off and changing kit now end notes scheduled for later, rather than leaving them running unheard until their time.
 - Only `key`, `key-miss`, `key-space` and `key-back` get the shorter repeat window for fast typing, not every sound whose name starts with "key".
+- A stopped engine lets go of its reverb at once. Each `stopSounds()` or kit change left megabytes outside the JavaScript heap for the garbage collector, and a page that stopped sounds about 1,500 times in a row crashed Chrome's tab.
+- After 30 quiet seconds, audio starts waking as the mouse moves, focus moves or a finger lands, so the next press isn't heard late.
+- A sound waiting for audio to start plays once the audio clock moves. WebKit reports audio as running a moment before its clock starts, and could lose a sound scheduled in that moment.
 
 ## 0.8.0 (2026-12-23)
 
