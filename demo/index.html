@@ -106,7 +106,9 @@
       a:hover {
         text-decoration-color: currentColor;
       }
-      :focus-visible {
+      /* A fallback ring at zero specificity, so a component's own focus style (the code input's ring that
+         moves from box to box, a field's border) always wins over it */
+      :where(:focus-visible) {
         outline: 2px solid var(--focus);
         outline-offset: 2px;
       }
