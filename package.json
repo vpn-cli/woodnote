@@ -1,6 +1,6 @@
 {
   "name": "woodnote",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key, with glass, felt and chip kits. No audio files to load.",
   "keywords": [
     "sound",
