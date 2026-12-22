@@ -10,7 +10,8 @@
     "feedback",
     "click-sound",
     "marimba",
-    "react"
+    "react",
+    "wav"
   ],
   "license": "MIT",
   "author": "Vipin Kaushik",
@@ -24,6 +25,9 @@
   "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "woodnote": "./bin/woodnote.mjs"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -36,7 +40,8 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "bin"
   ],
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
@@ -47,9 +52,13 @@
     "levels": "npm run build && node scripts/levels.mjs"
   },
   "peerDependencies": {
+    "node-web-audio-api": ">=2",
     "react": ">=18"
   },
   "peerDependenciesMeta": {
+    "node-web-audio-api": {
+      "optional": true
+    },
     "react": {
       "optional": true
     }
@@ -57,6 +66,7 @@
   "devDependencies": {
     "@types/react": "^19.3.4",
     "jsdom": "^31.3.0",
+    "node-web-audio-api": "^2.3.0",
     "playwright-core": "^1.66.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
