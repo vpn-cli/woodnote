@@ -1,6 +1,7 @@
-# Publishing a GitHub release publishes the package twice: as `woodnote` on npm, where people
-# install it, and as `@vpn-cli/woodnote` on GitHub Packages, where it shows on the GitHub profile.
-# See RELEASING.md for the one-time setup.
+# Publishing a GitHub release sends the package to two places. On npm, as `woodnote`, it is staged:
+# it goes live only once a maintainer approves it on npmjs.com. On GitHub Packages, as
+# `@vpn-cli/woodnote`, it goes live straight away and shows on the GitHub profile.
+# See RELEASING.md.
 name: Release
 
 on:
@@ -42,16 +43,18 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - run: npm install -g npm@latest # trusted publishing needs npm 11.5.1 or later
+      - run: npm install -g npm@latest # staged publishing needs npm 11.15.0 or later
       - run: npm ci
       - run: npm run build
-      - name: Publish, unless this version is already on npm
+      # The trusted publisher on npmjs.com may only stage, so the version waits for approval there.
+      - name: Stage for approval, unless this version is already on npm
         run: |
           version="$(node -p "require('./package.json').version")"
           if npm view "woodnote@$version" version > /dev/null 2>&1; then
-            echo "woodnote@$version is already on npm, so there is nothing to publish there."
+            echo "woodnote@$version is already on npm, so there is nothing to stage."
           else
-            npm publish --access public --ignore-scripts
+            npm stage publish --access public --ignore-scripts
+            echo "Staged woodnote@$version. Approve it at https://www.npmjs.com/settings/vipin_org/staged-packages"
           fi
 
   github-packages:
