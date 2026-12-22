@@ -229,6 +229,45 @@
         text-align: center;
       }
 
+      /* Kit, key and scale */
+      .tuning {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 0.625rem 1rem;
+        margin-top: 1.75rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--line);
+      }
+      .tune-label {
+        color: var(--ink-2);
+        font-size: 0.875rem;
+      }
+      .tuning .sizes {
+        flex-wrap: wrap;
+        justify-self: start;
+      }
+      .tuning select {
+        padding: 0.375rem 0.5rem;
+        border: 1px solid var(--line);
+        border-radius: 0.5rem;
+        background: var(--paper);
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.875rem;
+      }
+      .tuning-code {
+        margin: 1rem 0 0;
+        padding: 0;
+        background: none;
+        border: 0;
+        color: var(--ink-2);
+        white-space: pre-wrap;
+      }
+      .tuning-code code {
+        font-size: 0.75rem;
+      }
+
       /* Sections */
       section {
         padding: 3.5rem 0 0;
@@ -455,8 +494,9 @@
           <h1>Interface sounds, all in one key.</h1>
           <p class="lede">
             Wooden taps, marimba and music-box notes, made in the browser with the Web Audio API. Every tuned
-            sound but <code>error</code> comes from D major pentatonic, so any two of them sound right together.
-            There are no audio files to load.
+            sound but <code>error</code> comes from one pentatonic scale, so any two of them sound right
+            together. Pick another kit, key or scale and they all move with it. There are no audio files to
+            load.
           </p>
           <div class="install">
             <code>npm i woodnote</code>
@@ -464,7 +504,7 @@
           </div>
         </div>
         <div>
-          <div class="marimba" role="group" aria-label="Seven notes of the scale">
+          <div class="marimba" role="group" aria-label="Seven notes of the scale" id="marimba">
             <button class="bar" style="--h: 10.5rem" data-sound="select" data-sound-step="0" aria-label="D"></button>
             <button class="bar" style="--h: 9.75rem" data-sound="select" data-sound-step="1" aria-label="E"></button>
             <button class="bar" style="--h: 9rem" data-sound="select" data-sound-step="2" aria-label="F sharp"></button>
@@ -474,6 +514,39 @@
             <button class="bar" style="--h: 6.25rem" data-sound="select" data-sound-step="6" aria-label="high E"></button>
           </div>
           <p class="marimba-note">Press the bars. These are the notes behind <code>select</code>.</p>
+          <div class="tuning" data-sound="custom">
+            <span class="tune-label" id="kit-label">Kit</span>
+            <div class="sizes" role="group" aria-labelledby="kit-label" id="kit">
+              <button type="button" aria-pressed="true" value="wood">Wood</button>
+              <button type="button" aria-pressed="false" value="glass">Glass</button>
+              <button type="button" aria-pressed="false" value="felt">Felt</button>
+              <button type="button" aria-pressed="false" value="chip">Chip</button>
+            </div>
+            <label class="tune-label" for="key">Key</label>
+            <div>
+              <select id="key">
+                <option>C</option>
+                <option value="Db">D♭</option>
+                <option selected>D</option>
+                <option value="Eb">E♭</option>
+                <option>E</option>
+                <option>F</option>
+                <option value="F#">F♯</option>
+                <option>G</option>
+                <option value="Ab">A♭</option>
+                <option>A</option>
+                <option value="Bb">B♭</option>
+                <option>B</option>
+              </select>
+            </div>
+            <span class="tune-label" id="scale-label">Scale</span>
+            <div class="sizes" role="group" aria-labelledby="scale-label" id="scale">
+              <button type="button" aria-pressed="true" value="major">Major</button>
+              <button type="button" aria-pressed="false" value="minor">Minor</button>
+              <button type="button" aria-pressed="false" value="suspended">Suspended</button>
+            </div>
+          </div>
+          <pre class="tuning-code"><code id="tuning-code">configureSound({ kit: "wood", key: "D", scale: "major" });</code></pre>
         </div>
       </div>
 
@@ -598,7 +671,9 @@ function App() {
     <script type="module">
       import {
         attachSounds,
+        configureSound,
         cueFor,
+        getSoundConfig,
         isSoundEnabled,
         onSoundChange,
         playSound,
@@ -666,6 +741,44 @@ function App() {
         });
       }
 
+      // Kit, key and scale. Each change plays success in the new sound and renames the bars.
+      const SHARPS = ["D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B", "C", "C sharp"];
+      const FLATS = ["D", "E flat", "E", "F", "G flat", "G", "A flat", "A", "B flat", "B", "C", "D flat"];
+      const FROM_D = { C: 10, Db: 11, D: 0, Eb: 1, E: 2, F: 3, "F#": 4, G: 5, Ab: 6, A: 7, Bb: 8, B: 9 };
+      const SCALES = { major: [0, 2, 4, 7, 9], minor: [0, 3, 5, 7, 10], suspended: [0, 2, 5, 7, 10] };
+      const nameBars = () => {
+        const { key, scale } = getSoundConfig();
+        // Flat keys, and the minor-sounding scales on C and G, are spelled with flats.
+        const flat = key.endsWith("b") || key === "F" || (scale !== "major" && (key === "C" || key === "G"));
+        const names = flat ? FLATS : SHARPS;
+        const steps = [...SCALES[scale], 12, 12 + SCALES[scale][1]];
+        document.querySelectorAll(".bar").forEach((bar, i) => {
+          const name = names[(FROM_D[key] + steps[i]) % 12];
+          bar.setAttribute("aria-label", i > 4 ? `high ${name}` : name);
+        });
+      };
+      const tuningCode = document.getElementById("tuning-code");
+      const retune = (change) => {
+        configureSound(change);
+        const { kit, key, scale } = getSoundConfig();
+        tuningCode.textContent = `configureSound({ kit: "${kit}", key: "${key}", scale: "${scale}" });`;
+        nameBars();
+        playSound("success");
+        say("success");
+      };
+      for (const [id, field] of [["kit", "kit"], ["scale", "scale"]]) {
+        const group = document.getElementById(id);
+        group.addEventListener("click", (event) => {
+          const button = event.target.closest("button");
+          if (!button) return;
+          for (const other of group.querySelectorAll("button")) {
+            other.setAttribute("aria-pressed", String(other === button));
+          }
+          retune({ [field]: button.value });
+        });
+      }
+      document.getElementById("key").addEventListener("change", (event) => retune({ key: event.target.value }));
+
       // The page's own controls.
       const sound = document.getElementById("sound");
       const showSound = (on) => sound.setAttribute("aria-checked", String(on));
@@ -697,7 +810,7 @@ function App() {
           }
         });
       }
-      for (const group of document.querySelectorAll(".sizes")) {
+      for (const group of document.querySelectorAll(".cues .sizes")) {
         group.addEventListener("click", (event) => {
           const button = event.target.closest("button");
           if (!button) return;
