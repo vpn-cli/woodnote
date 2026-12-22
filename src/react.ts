@@ -5,10 +5,13 @@
 import {
   createElement,
   forwardRef,
+  useCallback,
   useEffect,
+  useRef,
   useSyncExternalStore,
   type ButtonHTMLAttributes,
   type ReactNode,
+  type RefCallback,
   type RefObject,
   type SVGProps,
 } from "react";
@@ -31,15 +34,43 @@ declare module "react" {
 
 /**
  * Plays a fitting sound for every press on the page while the component is mounted, or only for
- * presses inside `ref` when one is given. `options` are attachSounds' (`{ hover: true }`); pass
- * `null` as `ref` to use them for the whole page.
+ * presses inside `ref` when one is given, from whenever the element is there. `options` are
+ * attachSounds' (`{ hover: true }`); pass `null` as `ref` to use them for the whole page.
  */
 export function useSoundCues(ref?: RefObject<Element | null> | null, { hover = false }: AttachOptions = {}) {
+  const attached = useRef<{ root: Element | null; hover: boolean; stop: () => void } | null>(null);
+  // After every render, since the element a ref points at can appear, change or go in any of them.
   useEffect(() => {
-    if (!ref) return attachSounds(null, { hover });
-    const el = ref.current;
-    return el ? attachSounds(el, { hover }) : undefined;
-  }, [ref, hover]);
+    const root = ref ? ref.current : null;
+    const now = attached.current;
+    if (now && now.root === root && now.hover === hover) return;
+    now?.stop();
+    // A ref with no element yet: nothing to listen to until it has one.
+    attached.current = ref && !root ? null : { root, hover, stop: attachSounds(root, { hover }) };
+  });
+  useEffect(
+    () => () => {
+      attached.current?.stop();
+      attached.current = null;
+    },
+    []
+  );
+}
+
+/**
+ * A ref that plays a fitting sound for every press inside the element it is given to:
+ * `<section ref={useSoundCuesRef()}>`. It listens from when the element appears to when it goes, however
+ * it comes and goes. `options` are attachSounds' (`{ hover: true }`).
+ */
+export function useSoundCuesRef<T extends Element = Element>({ hover = false }: AttachOptions = {}): RefCallback<T> {
+  const stop = useRef<(() => void) | null>(null);
+  return useCallback(
+    (el: T | null) => {
+      stop.current?.();
+      stop.current = el ? attachSounds(el, { hover }) : null;
+    },
+    [hover]
+  );
 }
 
 /** Whether sounds are on, and a function that turns them on or off with a sound. */

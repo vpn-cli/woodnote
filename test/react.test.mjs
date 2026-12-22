@@ -1,10 +1,10 @@
 import "./dom.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createElement as h, act, useRef } from "react";
+import { createElement as h, act, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { SoundToggle, useSoundEnabled, useSoundCues } from "../dist/react.js";
+import { SoundToggle, useSoundEnabled, useSoundCues, useSoundCuesRef } from "../dist/react.js";
 import { configureSound, cueFor, setSoundEnabled } from "../dist/index.js";
 
 function Toggle() {
@@ -129,4 +129,54 @@ test("with defaultOn false, the server renders sounds as off", () => {
   } finally {
     configureSound({ defaultOn: true });
   }
+});
+
+/** How many press listeners attachSounds has on each element: two while it listens there, none after. */
+const listening = new Map();
+for (const [method, change] of [["addEventListener", 1], ["removeEventListener", -1]]) {
+  const original = window.EventTarget.prototype[method];
+  window.EventTarget.prototype[method] = function (type, listener, options) {
+    if (type === "pointerdown" && options?.capture) listening.set(this, (listening.get(this) ?? 0) + change);
+    return original.call(this, type, listener, options);
+  };
+}
+const listenersOn = (selector) => listening.get(document.querySelector(selector)) ?? 0;
+
+test("useSoundCues(ref) listens inside an element that appears after the first render, until it goes", async () => {
+  let setOpen;
+  function Panel() {
+    const ref = useRef(null);
+    const [open, set] = useState(false);
+    setOpen = set;
+    useSoundCues(ref);
+    return open ? h("section", { ref, id: "panel" }, h("button", null, "Press")) : null;
+  }
+  const page = listening.get(document) ?? 0;
+  const [, unmount] = await mountReact(h(Panel));
+  assert.equal(listening.get(document) ?? 0, page, "it listened to the whole page while the element was missing");
+  await act(async () => setOpen(true));
+  assert.equal(listenersOn("#panel"), 2);
+  const panel = document.querySelector("#panel");
+  await act(async () => setOpen(false));
+  assert.equal(listening.get(panel), 0);
+  await unmount();
+});
+
+test("useSoundCuesRef listens inside its element however it comes and goes", async () => {
+  let setOpen;
+  function Inner({ cues }) {
+    const [open, set] = useState(false);
+    setOpen = set;
+    return open ? h("aside", { ref: cues, id: "aside" }) : null;
+  }
+  function Outer() {
+    return h(Inner, { cues: useSoundCuesRef() });
+  }
+  const [, unmount] = await mountReact(h(Outer));
+  await act(async () => setOpen(true));
+  const aside = document.querySelector("#aside");
+  assert.equal(listening.get(aside), 2);
+  await act(async () => setOpen(false));
+  assert.equal(listening.get(aside), 0);
+  await unmount();
 });

@@ -57,7 +57,7 @@ function App() {
 
 `SoundIcon` is the same speaker on its own, `<SoundIcon on={on} />`, for a switch of your own. For that, `useSoundEnabled()` returns `[on, toggle]`; mark the button `data-sound="custom"` so `useSoundCues` doesn't play a second sound over `sound-on` or `sound-off`.
 
-`useSoundCues()` listens to the whole page while the component is mounted. Pass a ref to listen only inside one element: `useSoundCues(ref)`. A second argument takes the same options as `attachSounds`: `useSoundCues(null, { hover: true })`.
+`useSoundCues()` listens to the whole page while the component is mounted. Pass a ref to listen only inside one element: `useSoundCues(ref)`, which starts once the element is there, even if it appears after the first render. A second argument takes the same options as `attachSounds`: `useSoundCues(null, { hover: true })`. For an element that comes and goes on its own schedule, such as one a child component decides to show, give it `useSoundCuesRef()` as its ref: `<section ref={useSoundCuesRef()}>`.
 
 In Next.js and other React Server Components setups, `<SoundToggle />` can go straight into a server component, such as your root layout. The hooks, like any hooks, need a client component (one marked `"use client"`), such as a provider in that layout. On the server, playing and listening do nothing, and `useSoundEnabled` renders sounds as on, or as off with `defaultOn: false`. For that, call `configureSound` in a module the server loads too, such as the top of that provider's file.
 
