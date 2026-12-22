@@ -1,6 +1,6 @@
 import { CHOICES, PRESSABLE, choiceCue, chosenIn, cueFor, isHeardOnChange, isSilenced, radioStep, slideStep, type Cue } from "./cues.js";
 import { main } from "./main.js";
-import { claim, hears, isSoundUnlocked } from "./page.js";
+import { claim, hears, isSoundUnlocked, wakeIfResting } from "./page.js";
 import type { Woodnote } from "./woodnote.js";
 
 /** The keys that move the choice in a tab list, radio group or list box. */
@@ -179,11 +179,18 @@ export function attachSounds(root?: Document | Element | null, { hover = false, 
       if (hears(event, me)) listener(event);
     },
   ]);
+  // Audio woodnote rested after a quiet while starts again as the visitor heads for something to press:
+  // the mouse moving, a finger landing, focus moving. By the press, it is running.
+  const approach: [string, (event: Event) => void][] = ["pointermove", "pointerdown", "focusin"].map((type) => [
+    type,
+    wakeIfResting,
+  ]);
+  const all = [...heard, ...approach];
   const release = claim(target, me);
   const options = { capture: true, passive: true };
-  for (const [type, listener] of heard) target.addEventListener(type, listener, options);
+  for (const [type, listener] of all) target.addEventListener(type, listener, options);
   return () => {
     release();
-    for (const [type, listener] of heard) target.removeEventListener(type, listener, options);
+    for (const [type, listener] of all) target.removeEventListener(type, listener, options);
   };
 }

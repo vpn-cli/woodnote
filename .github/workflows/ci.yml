@@ -40,4 +40,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright-core install --with-deps ${{ matrix.browser }}
+      # A runner has no sound card, and Firefox won't start audio without somewhere to send it: PulseAudio
+      # with a sink that goes nowhere stands in for one.
+      - if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get install -y -q --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=nowhere
+          pactl set-default-sink nowhere
       - run: npm run test:browser -- ${{ matrix.browser }}

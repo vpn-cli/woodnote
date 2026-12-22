@@ -5,6 +5,8 @@ interface Page {
   context: AudioContext | null;
   /** Suspended by woodnote for want of anything to play, not held by the browser. */
   resting: boolean;
+  /** Asked to start, and not yet running. */
+  waking: boolean;
   timer: ReturnType<typeof setTimeout> | undefined;
   /** How long audio runs with nothing to play before it is suspended. */
   restMs: number;
@@ -21,6 +23,7 @@ export function page(): Page {
   // Filled in field by field, so a copy of woodnote newer than the one that made it finds what it needs.
   shared.context ??= null;
   shared.resting ??= false;
+  shared.waking ??= false;
   shared.restMs ??= 30_000;
   shared.roots ??= new WeakMap();
   return shared as Page;
@@ -63,6 +66,7 @@ export function audioContext(): AudioContext | null {
   ctx.addEventListener("statechange", () => {
     if (ctx.state !== "running") return;
     shared.resting = false;
+    shared.waking = false;
     restLater();
   });
   return ctx;
@@ -82,8 +86,21 @@ function mayStart() {
 export function wake() {
   const shared = page();
   const ctx = shared.context;
-  if (!ctx || ctx.state === "running" || ctx.state === "closed") return;
-  if (shared.resting || mayStart()) void ctx.resume().catch(() => {});
+  if (!ctx || ctx.state === "running" || ctx.state === "closed" || shared.waking) return;
+  if (!shared.resting && !mayStart()) return;
+  shared.waking = true;
+  ctx.resume().then(
+    () => (shared.waking = false),
+    () => (shared.waking = false)
+  );
+}
+
+/**
+ * Wakes audio that woodnote rested, ahead of a press: a browser takes from 30 ms (Chrome) to 150 ms
+ * (Firefox) to start it again, which a sound waiting on the press would be heard late by.
+ */
+export function wakeIfResting() {
+  if (page().resting) wake();
 }
 
 /**

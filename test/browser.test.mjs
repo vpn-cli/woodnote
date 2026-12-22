@@ -688,10 +688,11 @@ test("audio rests after a while with nothing to play, and the next sound wakes i
     const rested = ear.context.state;
     const live = isSoundUnlocked();
     window.started = 0;
-    // Back to the usual wait, so audio doesn't rest again while the next sound is listened for.
+    // Back to the usual wait, so audio doesn't rest again while the next sound is listened for. Waking
+    // takes a browser from 30 ms to well over 500 on a slow machine, so the sound may wait for it.
     setRestDelay(30_000);
-    playSound("notice");
-    const heard = await loudest(500);
+    playSound("notice", { waitMs: 5000 });
+    const heard = await loudest(1500);
     return { playing, rested, live, woke: ear.context.state, started: window.started, heard };
   });
   await listening.close();
@@ -700,6 +701,26 @@ test("audio rests after a while with nothing to play, and the next sound wakes i
   assert.equal(seen.live, true, "resting counted as the browser holding audio");
   assert.equal(seen.woke, "running", "the next sound didn't wake audio");
   assert.ok(seen.started > 0 && seen.heard > -60, `the next sound wasn't heard (${seen.heard.toFixed(1)} dB)`);
+});
+
+test("audio woodnote rested starts again when the mouse moves, before any press", async () => {
+  const listening = await listeningPage();
+  const rested = await listening.evaluate(async () => {
+    const { setRestDelay } = await import("/dist/page.js");
+    setRestDelay(200);
+    window.woodnote.playSound("tap");
+    await wait(700);
+    setRestDelay(30_000);
+    return ear.context.state;
+  });
+  await listening.mouse.move(40, 40);
+  await listening.mouse.move(80, 60);
+  const woke = await listening
+    .waitForFunction(() => ear.context.state === "running", null, { timeout: 5000 })
+    .then(() => true, () => false);
+  await listening.close();
+  assert.equal(rested, "suspended", "audio didn't rest");
+  assert.ok(woke, "moving the mouse didn't wake audio");
 });
 
 test("stopSounds stops what is playing, and the next sound is heard", async () => {
