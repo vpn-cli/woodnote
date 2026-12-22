@@ -1,8 +1,8 @@
 # woodnote
 
-Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. There are no audio files to load and no dependencies. It is about 17 kB gzipped.
+Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. There are no audio files to load and no dependencies. It is about 19 kB gzipped in all; a bundler leaves out the React parts and the file export unless you use them.
 
-Every tuned sound except `error` comes from one pentatonic scale, D major unless you pick another, so any two of them, together or one after the other, sound right. Four kits change the instruments without changing the tune, and [sounds of your own](#your-own-sounds) are made from the same instruments. Sounds drift a little each time they play, so one heard twenty times is never quite the same twice.
+Every tuned sound except `error` comes from one pentatonic scale, D major unless you pick another, so any two of them, together or one after the other, sound right. Four kits change the instruments without changing the tune, and [sounds of your own](#your-own-sounds) are made from the same instruments. For apps, games and video, the sounds [come as WAV files](#audio-files) too. Sounds drift a little each time they play, so one heard twenty times is never quite the same twice.
 
 **[Hear every sound](https://vpn-cli.github.io/woodnote/)**
 
@@ -213,6 +213,39 @@ Giving a built-in name replaces that sound everywhere: `defineSound("tap", ...)`
 
 A sound of your own can't break the page. If it throws, for instance because an instrument got a note's place (`mallet(5)`) where a frequency goes, the error is reported with `console.error` and the page carries on. Playing a name that doesn't exist is reported with `console.warn`.
 
+## Audio files
+
+Apps, games and videos can't run Web Audio, so woodnote can write its sounds as WAV files.
+
+```sh
+npm i -D woodnote node-web-audio-api
+npx woodnote export --kit felt --key A
+```
+
+That writes every sound to a `woodnote-sounds` folder, as loud as a page plays it, from its first sample to where it falls silent. `select`, `slide` and `page-in` get a file for each of their notes, `select-0.wav` to `select-6.wav` and so on. To write only some, name them: `npx woodnote export tap success error`.
+
+| Option            | What it does                                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `--kit`, `--key`, `--scale` | The [kit, key and scale](#kits-keys-and-scales). Defaults `wood`, `D` and `major`     |
+| `--out <folder>`  | Where the files go. Default `woodnote-sounds`                                                   |
+| `--rate <hertz>`  | Samples per second. Default 48000                                                               |
+| `--bits <depth>`  | 16 (default), 24, or 32 for floating point                                                      |
+| `--normalize`     | Raises every file by the same amount, so the loudest peaks at -1 dBFS and the rest keep their balance |
+| `--import <file>` | Loads a module first, such as one that calls `defineSound`, so [your own sounds](#your-own-sounds) are written too |
+
+Node has no Web Audio of its own, so the command renders with [node-web-audio-api](https://www.npmjs.com/package/node-web-audio-api), which needs Node 22 or newer. It is large, about 47 MB with a build for every platform, so woodnote doesn't install it for you. To run the command once without installing either: `npx -p woodnote -p node-web-audio-api woodnote export`.
+
+Sounds made for a page are quiet, with peaks around -20 dBFS, so they sit under everything else on it. In an app, use `--normalize`, or turn them up in your player. Like a press on a page, each file is a little different every time you export it.
+
+In a browser, `exportSound` makes the same file without installing anything. [The demo](https://vpn-cli.github.io/woodnote/) uses it to download every sound as a zip, in the kit, key and scale you pick.
+
+```js
+import { exportSound } from "woodnote";
+
+const wav = await exportSound("success", { sampleRate: 44100 });
+const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
+```
+
 ## API
 
 ```ts
@@ -232,6 +265,8 @@ import {
   isSoundLive, // () => boolean
   renderSound, // (name, options?, seconds?) => Promise<AudioBuffer>
   defineSound, // (name, { room?, play }) => name
+  exportSound, // (name, { step?, sampleRate?, bitDepth?, gain? }) => Promise<Uint8Array>
+  encodeWav, // (audio, { bitDepth?, gain? }) => Uint8Array
   cueFor, // (element) => { name, step? } | null
   slideStep, // (input) => number
   SOUND_NAMES,
@@ -254,6 +289,8 @@ import {
 - **`playOnArrival(name, waitMs)`** plays a sound as the page loads. A browser won't play it before the visitor has pressed something, so it waits up to `waitMs` for that first press and plays then.
 - **`renderSound(name, options, seconds)`** renders a sound offline into an `AudioBuffer`, to measure it without a speaker.
 - **`defineSound(name, { room, play })`** makes a [sound of your own](#your-own-sounds) from woodnote's instruments and returns its name.
+- **`exportSound(name, options)`** renders a sound as a [WAV file](#audio-files), in the kit, key and scale in use, and returns its bytes. `step` picks the note, `sampleRate` defaults to 48000, `bitDepth` is 16 (default, dithered), 24, or 32 for floating point, and `gain` multiplies every sample. In Node it needs a Web Audio implementation such as node-web-audio-api.
+- **`encodeWav(audio, { bitDepth, gain })`** writes any `AudioBuffer`, such as one from `renderSound`, as a WAV file.
 - **`cueFor(element)`** returns the sound `attachSounds` would play for an element, or `null`.
 - **`slideStep(input)`** returns where a range input's value sits in its range, from 0 to 10: the `step` `attachSounds` plays `slide` with. For a slider of your own, `playSound("slide", { step })` does the same.
 
