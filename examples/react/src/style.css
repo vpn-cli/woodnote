@@ -1,0 +1,40 @@
+body {
+  margin: 0;
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #171717;
+}
+main {
+  max-width: 32rem;
+  margin: 3rem auto;
+  padding: 0 1.25rem;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+section {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+  margin-top: 1.5rem;
+}
+button {
+  padding: 0.5rem 0.875rem;
+  border: 1px solid #d4d4d4;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+[role="tab"][aria-selected="true"],
+.switch[aria-checked="true"] {
+  border-color: #171717;
+  background: #171717;
+  color: #fff;
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}

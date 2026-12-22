@@ -2,3 +2,4 @@ node_modules/
 dist/
 *.tgz
 test/copy-dist/
+examples/*/package-lock.json

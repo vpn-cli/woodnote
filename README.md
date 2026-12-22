@@ -59,6 +59,8 @@ function App() {
 }
 ```
 
+[A runnable example](examples/react) has tabs, a switch, a disclosure and a save button; [open it in StackBlitz](https://stackblitz.com/github/vpn-cli/woodnote/tree/main/examples/react) to try it without installing anything.
+
 `<SoundToggle />` is a sound switch for visitors: a `<button role="switch">` with a speaker icon and the word "Sound". Its `aria-checked` follows the setting, and a press plays `sound-on` or `sound-off`. It has no styles of its own, so give it a `className` and style `[aria-checked="true"]`. It takes any button props and a ref, and these:
 
 | Prop       | What it does                                                                          |
