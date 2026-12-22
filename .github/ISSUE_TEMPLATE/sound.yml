@@ -1,0 +1,23 @@
+name: A sound
+description: A sound that is too loud, too quiet, late, too like another, or tiring after a while
+labels: [sound]
+body:
+  - type: input
+    id: sound
+    attributes:
+      label: Which sound
+      placeholder: "key-miss"
+    validations:
+      required: true
+  - type: input
+    id: setting
+    attributes:
+      label: Kit, key and scale
+      placeholder: felt, D, major
+  - type: textarea
+    id: what
+    attributes:
+      label: What's wrong with it
+      description: And where it plays on your page, if that matters.
+    validations:
+      required: true

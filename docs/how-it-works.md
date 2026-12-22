@@ -56,6 +56,6 @@ Settings that share a `localStorage` key follow each other: across tabs through 
 
 ## Testing it
 
-Unit tests run in Node with jsdom for the DOM (`npm test`), including type tests that check a mistyped sound name fails to compile. The browser tests (`npm run test:browser`, with `-- firefox` or `-- webkit`) open a real page in Playwright, press real controls, and listen: every connection to the speakers is also made to an analyser, so a test can say whether a sound was heard and how loud, not only that a function was called. CI runs them in Chrome, Firefox and WebKit, with a PulseAudio null sink standing in for a sound card on the Linux runners.
+Unit tests run in Node with jsdom for the DOM, including type tests that check a mistyped sound name fails to compile. The browser tests open a real page in Playwright, press real controls, and listen: every connection to the speakers is also made to an analyser, so a test can say whether a sound was heard and how loud, not only that a function was called. `npm test` runs both, the browser tests in Chrome; `npm run test:browser -- firefox` or `-- webkit` runs the browser tests in another. CI runs them in all three, with a PulseAudio null sink standing in for a sound card on the Linux runners.
 
 `npm run review` serves a page that plays every sound in every kit and measures them: loudness, peak, length, how late each starts, clicks, and which pairs sound most alike. `npm run report` prints the same as Markdown. `npm run size` and `npm run perf` measure what woodnote adds to a page and what a sound costs it.

@@ -1,0 +1,33 @@
+name: Bug
+description: Something woodnote does that it shouldn't, or doesn't do that it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you heard (or didn't), and what you expected to hear.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      description: The smallest page or code that shows it, and the presses that lead there.
+      render: html
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Safari 18.2 on iOS 18.2
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: woodnote version
+      placeholder: "1.0.0"
+    validations:
+      required: true
