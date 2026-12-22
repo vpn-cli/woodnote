@@ -482,6 +482,15 @@
         margin: 0 0 1.75rem;
         color: var(--ink-2);
       }
+      .download {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 0.75rem;
+        margin: -0.75rem 0 1.75rem;
+        color: var(--ink-2);
+        font-size: 0.875rem;
+      }
       .heard {
         position: sticky;
         top: 0;
@@ -829,6 +838,10 @@
           39 sounds, each named for what happened. Play one with <code>playSound("copy")</code>. Each press
           is a little different from the last, and sounds pan toward the side of the screen they came from.
         </p>
+        <p class="download">
+          <button type="button" class="demo-control" id="download">Download them as WAV files</button>
+          <span>In the kit, key and scale picked at the top, as a .zip.</span>
+        </p>
         <p class="heard" aria-live="polite">Last heard: <b id="heard">nothing yet</b></p>
         <div class="groups" id="groups"></div>
       </section>
@@ -978,10 +991,13 @@ form.<span class="t-call">addEventListener</span>(<span class="t-str">"submit"</
         configureSound,
         cueFor,
         defineSound,
+        exportSound,
+        SOUND_NAMES,
         getSoundConfig,
         playSound,
         slideStep,
       } from "../dist/index.js";
+      import { STEPS } from "../dist/export.js";
 
       const GROUPS = [
         ["Presses", ["tap", "hover", "select", "deselect", "slide", "expand", "collapse"], "sage"],
@@ -1158,6 +1174,81 @@ form.<span class="t-call">addEventListener</span>(<span class="t-str">"submit"</
         });
       }
       document.getElementById("key").addEventListener("change", (event) => retune({ key: event.target.value }));
+
+      // Every sound as a WAV file, zipped. WAV hardly compresses, so the zip stores the files as they are:
+      // a header before each one and a list of them at the end.
+      const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+        for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+        return n >>> 0;
+      });
+      const crc32 = (bytes) => {
+        let crc = 0xffffffff;
+        for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 255] ^ (crc >>> 8);
+        return (crc ^ 0xffffffff) >>> 0;
+      };
+      const record = (size, fields) => {
+        const view = new DataView(new ArrayBuffer(size));
+        for (const [at, width, value] of fields) {
+          if (width === 2) view.setUint16(at, value, true);
+          else view.setUint32(at, value, true);
+        }
+        return new Uint8Array(view.buffer);
+      };
+      const zip = (files) => {
+        const now = new Date();
+        const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+        const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+        const parts = [];
+        const list = [];
+        let offset = 0;
+        for (const { name, bytes } of files) {
+          const path = new TextEncoder().encode(name);
+          const crc = crc32(bytes);
+          const head = record(30, [[0, 4, 0x04034b50], [4, 2, 20], [10, 2, time], [12, 2, date], [14, 4, crc], [18, 4, bytes.length], [22, 4, bytes.length], [26, 2, path.length]]);
+          parts.push(head, path, bytes);
+          list.push(
+            record(46, [[0, 4, 0x02014b50], [4, 2, 20], [6, 2, 20], [12, 2, time], [14, 2, date], [16, 4, crc], [20, 4, bytes.length], [24, 4, bytes.length], [28, 2, path.length], [42, 4, offset]]),
+            path
+          );
+          offset += head.length + path.length + bytes.length;
+        }
+        const size = list.reduce((sum, part) => sum + part.length, 0);
+        const end = record(22, [[0, 4, 0x06054b50], [8, 2, files.length], [10, 2, files.length], [12, 4, size], [16, 4, offset]]);
+        return new Blob([...parts, ...list, end], { type: "application/zip" });
+      };
+
+      const download = document.getElementById("download");
+      download.addEventListener("click", async () => {
+        const label = download.textContent;
+        download.disabled = true;
+        const { kit, key, scale } = getSoundConfig();
+        const jobs = SOUND_NAMES.flatMap((name) =>
+          STEPS[name] ? Array.from({ length: STEPS[name] }, (_, step) => [`${name}-${step}`, name, step]) : [[name, name, 0]]
+        );
+        try {
+          const files = [];
+          for (const [file, name, step] of jobs) {
+            download.textContent = `Making ${files.length + 1} of ${jobs.length}`;
+            files.push({ name: `${file}.wav`, bytes: await exportSound(name, { step }) });
+          }
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(zip(files));
+          link.download = `woodnote-${kit}-${key}-${scale}.zip`;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+          playSound("success");
+          say("success");
+          download.textContent = "Downloaded";
+        } catch {
+          playSound("error");
+          say("error");
+          download.textContent = "Couldn't make the files";
+        }
+        setTimeout(() => {
+          download.textContent = label;
+          download.disabled = false;
+        }, 1600);
+      });
 
       // The page's own controls.
       bindSoundToggle(document.getElementById("sound"), { onChange: (on) => say(on ? "sound-on" : "sound-off") });
