@@ -389,6 +389,8 @@
         top: calc(50% + var(--cord) - 0.15625rem);
       }
       .bar {
+        /* above both cords, so they run behind the wood */
+        z-index: 1;
         filter: brightness(var(--bar-dim));
       }
       .bar:hover {
