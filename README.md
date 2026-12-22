@@ -1,10 +1,20 @@
 # woodnote
 
-Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. There are no audio files to load and no dependencies. Minified and gzipped, `playSound` alone adds about 7 kB to a page, `attachSounds` with a sound switch 9 kB, and everything 10.5 kB; a bundler leaves out the React parts and the file export unless you use them.
+Interface sounds for the web, made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. Call `attachSounds()` and every button, link, tab and switch on the page makes a fitting sound, picked from what the control already tells screen readers. Visitors get a switch that turns sound off and remembers it. There are no audio files to load and no dependencies. Minified and gzipped, `playSound` alone adds 8.2 kB to a page, `attachSounds` with a sound switch 10.3 kB, and everything 11.4 kB; a bundler leaves out the React parts and the file export unless you use them.
 
 Every tuned sound except `error` comes from one pentatonic scale, D major unless you pick another, so any two of them, together or one after the other, sound right. Four kits change the instruments without changing the tune, and [sounds of your own](#your-own-sounds) are made from the same instruments. For apps, games and video, the sounds [come as WAV files](#audio-files) too. Sounds drift a little each time they play, so one heard twenty times is never quite the same twice.
 
-**[Hear every sound](https://vpn-cli.github.io/woodnote/)**
+**[Hear every sound](https://vpn-cli.github.io/woodnote/)** · [What changed](CHANGELOG.md) · [How it works](docs/how-it-works.md)
+
+## Why woodnote
+
+Other libraries play sounds; woodnote decides which sound a page should make, and when.
+
+- **use-sound** and **Howler.js** play audio files you supply. They suit a sound you recorded or bought, and you pick and wire up each one, and the files have to load.
+- **ZzFX** makes retro sound effects from a few numbers, in under a kilobyte. Which sound goes with which control, and when it may play, is up to you.
+- **Tone.js** is a framework for making music in the browser, with synths, effects and a transport; far more than interface sounds need.
+
+woodnote hears presses on its own and picks each sound from the control's role and state, so a switch turning on sounds different from one turning off. Every sound is in one key, so any two agree. It holds sounds back until the browser allows audio rather than letting them pile up and play together on the first press, plays each press once however many listeners surround it, and gives visitors a switch whose choice every open tab follows.
 
 ## Install
 
@@ -33,7 +43,7 @@ Sounds are on until the visitor turns them off, and that choice is remembered in
 
 ```html
 <script type="module">
-  import { attachSounds } from "https://cdn.jsdelivr.net/npm/woodnote@0.8/+esm";
+  import { attachSounds } from "https://cdn.jsdelivr.net/npm/woodnote@1/+esm";
   attachSounds();
 </script>
 ```
@@ -68,7 +78,33 @@ function App() {
 
 `useSoundCues()` listens to the whole page while the component is mounted. Pass a ref to listen only inside one element: `useSoundCues(ref)`, which starts once the element is there, even if it appears after the first render. A second argument takes the same options as `attachSounds`: `useSoundCues(null, { hover: true })`. For an element that comes and goes on its own schedule, such as one a child component decides to show, give it `useSoundCuesRef()` as its ref: `<section ref={useSoundCuesRef()}>`.
 
+For [a woodnote of your own](#more-than-one-woodnote-on-a-page), wrap the components in `<WoodnoteProvider value={woodnote}>`, and the hooks and `<SoundToggle />` inside use it; `useWoodnote()` returns the one in use.
+
 In Next.js and other React Server Components setups, `<SoundToggle />` can go straight into a server component, such as your root layout. The hooks, like any hooks, need a client component (one marked `"use client"`), such as a provider in that layout. On the server, playing and listening do nothing, and `useSoundEnabled` renders sounds as on, or as off with `defaultOn: false`. For that, call `configureSound` in a module the server loads too, such as the top of that provider's file.
+
+### Vue, Svelte and the rest
+
+`attachSounds()` listens at the document, so it hears controls however they were rendered, including ones added later. Call it once in the browser, and call what it returns to stop.
+
+```js
+// Vue
+import { onBeforeUnmount, onMounted } from "vue";
+import { attachSounds } from "woodnote";
+
+let detach;
+onMounted(() => (detach = attachSounds()));
+onBeforeUnmount(() => detach());
+```
+
+```svelte
+<!-- Svelte -->
+<script>
+  import { onMount } from "svelte";
+  import { attachSounds } from "woodnote";
+
+  onMount(() => attachSounds());
+</script>
+```
 
 ## How presses are heard
 
@@ -112,6 +148,17 @@ To choose the sound yourself, use data attributes:
 <!-- Same, for a control that plays its own sound in code: -->
 <button data-sound="custom">...</button>
 ```
+
+## Sound and accessibility
+
+Sounds help some visitors, who hear a press land without looking, and bother others, and anyone may be somewhere quiet. So:
+
+- **Give visitors the switch.** `bindSoundToggle` or `<SoundToggle />` makes a real `role="switch"` button with `aria-checked`. The choice is remembered and followed at once by every open tab, and turning sound off stops whatever is playing.
+- **Start silent where sound would surprise.** `configureSound({ defaultOn: false })` plays nothing until the visitor turns sound on.
+- **Never let a sound say something alone.** An error still needs its message on screen, for anyone with sound off or who can't hear it.
+- **Mind the tune on arrival.** [WCAG 2.2, success criterion 1.4.2](https://www.w3.org/WAI/WCAG22/Understanding/audio-control.html) asks that audio which plays on its own for more than 3 seconds can be stopped. Sounds that answer a press don't play on their own, and every one but `landing` fades to 40 dB under its peak within 3 seconds. If `landing` plays as the page arrives, keep a sound switch on the page.
+
+The sounds follow the roles and states a screen reader announces, so what a visitor hears agrees with what it says: a switch turning on plays `select` and turning off `deselect`, and a disabled control is silent. They are quiet, with peaks between about -16 and -34 dBFS (`landing` near -8), so they sit under whatever else the page plays.
 
 ## The sounds
 
@@ -177,6 +224,26 @@ The kits are balanced to about the same loudness as `wood`, so switching one doe
 | `suspended` | 0, 2, 5, 7, 10           | Open, neither major nor minor |
 
 In every scale, `error` plays two falling notes just outside it. A kit, key or scale woodnote doesn't know is reported with `console.warn` and the current one kept. Changes apply to the next sound played, and a sound still ringing when the kit changes fades out. `KIT_NAMES`, `KEY_NAMES` and `SCALE_NAMES` list the accepted values.
+
+## More than one woodnote on a page
+
+```js
+import { attachSounds, createWoodnote } from "woodnote";
+
+const chat = createWoodnote({ kit: "glass", key: "A" });
+
+attachSounds(); // the page, in wood
+attachSounds(document.querySelector("#chat"), { woodnote: chat }); // the chat, in glass
+chat.playSound("receive");
+```
+
+The functions woodnote exports belong to the page's own woodnote. `createWoodnote(config)` makes another, with its own kit, key, scale, volume and sounds, for a widget, an embedded app or a part of a page that should sound different. It takes what `configureSound` takes and has the same functions: `playSound`, `stopSounds`, `prepareSound`, `toggleSound`, `isSoundEnabled`, `setSoundEnabled`, `onSoundChange`, `configureSound`, `getSoundConfig`, `defineSound`, `hasSound` and `renderSound`.
+
+- A press inside `#chat` is heard once, from the `attachSounds` nearest to it.
+- A woodnote remembers the visitor's choice under the same `"woodnote"` key as the page unless you give it a `storageKey` of its own, so by default one switch turns every woodnote on the page on or off.
+- `chat.defineSound(...)` makes a sound only `chat` plays, in place of any by the same name. `defineSound` from the package makes one every woodnote can play.
+- `attachSounds`, `bindSoundToggle` and `exportSound` take `{ woodnote }`. In React, `<WoodnoteProvider value={chat}>` gives it to everything inside. Make it once, outside a component.
+- Every woodnote plays through the page's one audio context, even woodnotes from two copies of the package in one bundle, so they start, rest and wake together.
 
 ## Your own sounds
 
@@ -275,8 +342,8 @@ const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
 import {
   playSound, // (name, { x?, step?, force?, volume?, waitMs? }) => void
   stopSounds, // () => void
-  attachSounds, // (root?: Document | Element | null, { hover? }) => () => void
-  bindSoundToggle, // (button, { onChange? }) => () => void
+  attachSounds, // (root?: Document | Element | null, { hover?, woodnote? }) => () => void
+  bindSoundToggle, // (button, { onChange?, woodnote? }) => () => void
   toggleSound, // () => boolean
   isSoundEnabled, // () => boolean
   setSoundEnabled, // (on: boolean) => void
@@ -287,7 +354,9 @@ import {
   isSoundUnlocked, // () => boolean
   renderSound, // (name, { x?, step?, seed? }?, seconds?) => Promise<AudioBuffer>
   defineSound, // (name, { room?, play }) => name
-  exportSound, // (name, { step?, sampleRate?, bitDepth?, gain?, seed? }) => Promise<Uint8Array>
+  hasSound, // (name: string) => boolean
+  createWoodnote, // (config?) => Woodnote
+  exportSound, // (name, { step?, sampleRate?, bitDepth?, gain?, seed?, woodnote? }) => Promise<Uint8Array>
   encodeWav, // (audio, { bitDepth?, gain?, seed? }) => Uint8Array
   cueFor, // (element) => { name, step? } | null
   slideStep, // (input) => number
@@ -311,10 +380,33 @@ import {
 - **`isSoundUnlocked()`** tells whether the browser lets the page make sound: false until the visitor's first press on the page, true after.
 - **`renderSound(name, options, seconds)`** renders a sound offline into an `AudioBuffer`, to measure it without a speaker. `seed` makes it render the same each time.
 - **`defineSound(name, { room, play })`** makes a [sound of your own](#your-own-sounds) from woodnote's instruments and returns its name.
+- **`hasSound(name)`** tells whether a sound by that name can be played: built in, or defined.
+- **`createWoodnote(config)`** makes [another woodnote](#more-than-one-woodnote-on-a-page), with settings and sounds of its own.
 - **`exportSound(name, options)`** renders a sound as a [WAV file](#audio-files), in the kit, key and scale in use, and returns its bytes. `step` picks the note, `sampleRate` defaults to 48000, `bitDepth` is 16 (default, dithered), 24, or 32 for floating point, `gain` multiplies every sample, and `seed`, a number, fixes every random choice so it exports the same each time. In Node it needs a Web Audio implementation such as node-web-audio-api.
 - **`encodeWav(audio, { bitDepth, gain })`** writes any `AudioBuffer`, such as one from `renderSound`, as a WAV file.
 - **`cueFor(element)`** returns the sound `attachSounds` would play for an element, or `null`.
 - **`slideStep(input)`** returns where a range input's value sits in its range, from 0 to 10: the `step` `attachSounds` plays `slide` with. For a slider of your own, `playSound("slide", { step })` does the same.
+
+## Performance
+
+| You import                                  | Adds, minified and gzipped |
+| ------------------------------------------- | -------------------------- |
+| `playSound`                                 | 8.2 kB                     |
+| `attachSounds` and `bindSoundToggle`        | 10.3 kB                    |
+| `useSoundCues` and `<SoundToggle />`        | 10.8 kB                    |
+| Everything                                  | 11.4 kB                    |
+
+In Chrome on a laptop with an AMD Ryzen 7 6800H, `playSound` holds the main thread for 0.57 ms, the median across sounds, and 3.6 ms with the processor slowed four times, as Lighthouse does to stand in for a mid-range phone. The longest, `landing`, takes 5.5 ms and 40 ms. The sound itself is made on the browser's audio thread: while someone taps ten times a second, that takes about 10% of one core of the same laptop. After 30 seconds with nothing played, woodnote suspends its audio, and it costs nothing until the next sound.
+
+`npm run size` and `npm run perf` measure these again; CI fails if a bundle grows past its budget.
+
+## Browsers
+
+Every push is tested in Chrome, Firefox and WebKit, Safari's engine, with [Playwright](https://playwright.dev): real presses on a real page, with the sound measured as it plays. Where there is no Web Audio, such as on the server, woodnote does nothing and throws nothing.
+
+## Versioning
+
+woodnote follows [semantic versioning](https://semver.org) from 1.0.0. Anything that could break a page waits for a major version, and that includes a sound changing its name or changing enough that a page sounds noticeably different. [The changelog](CHANGELOG.md) lists every release.
 
 ## License
 
