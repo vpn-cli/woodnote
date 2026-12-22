@@ -183,7 +183,12 @@ export function createWoodnote(config: SoundConfig = {}): Woodnote {
     const hear = () => {
       if (ctx.state !== "running") return;
       stop();
-      play();
+      // WebKit says audio is running a moment before its clock moves, and can lose a sound scheduled in
+      // that moment: wait for the clock to tick, for no more than 100 ms.
+      const from = ctx.currentTime;
+      const since = performance.now();
+      const tick = () => (ctx.currentTime > from || performance.now() - since > 100 ? play() : setTimeout(tick, 4));
+      setTimeout(tick, 4);
     };
     const stop = () => {
       clearTimeout(timer);

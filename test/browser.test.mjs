@@ -895,11 +895,16 @@ test("a press is heard once, by the woodnote attached nearest to it", async () =
   });
   await fresh.click("#inside");
   await fresh.click("#press");
+  // The first press starts audio, and its sounds play once the browser's audio clock is moving.
+  await fresh.waitForFunction(() => window.heard.length >= 2, null, { timeout: 3000 }).catch(() => {});
+  await fresh.waitForTimeout(100);
   const first = await fresh.evaluate(() => window.heard.splice(0));
   // Once the widget lets go, the page hears presses inside it again.
   await fresh.evaluate(() => window.detach());
   await fresh.waitForTimeout(60);
   await fresh.click("#inside");
+  await fresh.waitForFunction(() => window.heard.length >= 1, null, { timeout: 3000 }).catch(() => {});
+  await fresh.waitForTimeout(100);
   const second = await fresh.evaluate(() => window.heard.splice(0));
   await fresh.close();
   assert.deepEqual(first, ["widget", "page"]);
