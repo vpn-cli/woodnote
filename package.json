@@ -1,15 +1,21 @@
 {
   "name": "woodnote",
   "version": "0.8.0",
-  "description": "Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key, with glass, felt and chip kits. No audio files to load.",
+  "description": "Interface sounds for the web, made with the Web Audio API: every button, tab and switch gets a fitting sound from its ARIA role, all in one key. Four kits, a switch for visitors, no audio files.",
   "keywords": [
     "sound",
+    "sound-effects",
     "ui-sounds",
+    "interface-sounds",
     "web-audio",
-    "interface",
+    "web-audio-api",
+    "audio",
     "feedback",
     "click-sound",
+    "aria",
+    "accessibility",
     "marimba",
+    "synth",
     "react",
     "wav"
   ],
@@ -19,7 +25,7 @@
     "type": "git",
     "url": "git+https://github.com/vpn-cli/woodnote.git"
   },
-  "homepage": "https://github.com/vpn-cli/woodnote#readme",
+  "homepage": "https://vpn-cli.github.io/woodnote/",
   "bugs": "https://github.com/vpn-cli/woodnote/issues",
   "type": "module",
   "sideEffects": false,
