@@ -108,6 +108,13 @@ test("SoundToggle passes its ref on, and preventDefault in onClick keeps the set
   await unmount();
 });
 
+test("the React entry is marked as client code, so a server component can use it", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const built = await readFile(new URL("../dist/react.js", import.meta.url), "utf8");
+  // A directive counts only as the first statement; TypeScript drops one that follows a comment.
+  assert.match(built, /^"use client";/);
+});
+
 test("on the server, SoundToggle renders as on", () => {
   const html = renderToString(h(SoundToggle));
   assert.match(html, /role="switch"/);

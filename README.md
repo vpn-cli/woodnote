@@ -59,7 +59,7 @@ function App() {
 
 `useSoundCues()` listens to the whole page while the component is mounted. Pass a ref to listen only inside one element: `useSoundCues(ref)`. A second argument takes the same options as `attachSounds`: `useSoundCues(null, { hover: true })`.
 
-In Next.js, call the hooks from a client component (one marked `"use client"`), such as a provider in your root layout. On the server, playing and listening do nothing, and `useSoundEnabled` renders sounds as on.
+In Next.js and other React Server Components setups, `<SoundToggle />` can go straight into a server component, such as your root layout. The hooks, like any hooks, need a client component (one marked `"use client"`), such as a provider in that layout. On the server, playing and listening do nothing, and `useSoundEnabled` renders sounds as on.
 
 ## How presses are heard
 

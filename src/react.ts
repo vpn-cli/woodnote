@@ -1,3 +1,7 @@
+"use client";
+// Hooks and a component that holds state, so React Server Components treat this file as client code:
+// <SoundToggle /> can go straight into a server component, such as a Next.js layout.
+
 import {
   createElement,
   forwardRef,
