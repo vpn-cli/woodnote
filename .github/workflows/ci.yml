@@ -24,3 +24,20 @@ jobs:
       - run: npm run typecheck
       # The browser test uses the Chrome that GitHub's Ubuntu runners come with.
       - run: npm test
+
+  # The same browser test in Firefox and WebKit (Safari's engine), Playwright's builds of them.
+  other-browsers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright-core install --with-deps ${{ matrix.browser }}
+      - run: npm run test:browser -- ${{ matrix.browser }}

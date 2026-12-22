@@ -49,7 +49,8 @@
     "test": "npm run build && node --test \"test/*.test.mjs\" && tsc -p test/types/tsconfig.json",
     "demo": "npm run build && node scripts/serve.mjs",
     "prepublishOnly": "npm run typecheck && npm test",
-    "levels": "npm run build && node scripts/levels.mjs"
+    "levels": "npm run build && node scripts/levels.mjs",
+    "test:browser": "npm run build && node scripts/test-browser.mjs"
   },
   "peerDependencies": {
     "node-web-audio-api": ">=2",

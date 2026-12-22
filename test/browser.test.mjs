@@ -1,8 +1,20 @@
-// Runs the built package in real Chrome: every sound is rendered offline and measured, and a real
-// click on the page is checked to wake the audio engine.
+// Runs the built package in a real browser: every sound is rendered offline and measured, and real
+// presses on the page are checked to play what they should. WOODNOTE_BROWSER picks the browser:
+// chrome (the default, the Chrome installed on the machine), firefox or webkit (Playwright's builds).
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
-import { chromium } from "playwright-core";
+import { chromium, firefox, webkit } from "playwright-core";
+
+const BROWSER = process.env.WOODNOTE_BROWSER ?? "chrome";
+const LAUNCH = {
+  // Lets audio start without a gesture, so a test shows what woodnote did, not whether the headless
+  // browser counted a click as a gesture.
+  chrome: () => chromium.launch({ channel: "chrome", args: ["--autoplay-policy=no-user-gesture-required"] }),
+  firefox: () =>
+    firefox.launch({ firefoxUserPrefs: { "media.autoplay.default": 0, "media.autoplay.block-webaudio": false } }),
+  webkit: () => webkit.launch(),
+};
+if (!LAUNCH[BROWSER]) throw new Error(`WOODNOTE_BROWSER is chrome, firefox or webkit, not "${BROWSER}"`);
 import { cp, rm } from "node:fs/promises";
 import { serve } from "../scripts/serve.mjs";
 
@@ -17,12 +29,7 @@ const errors = [];
 before(async () => {
   await cp(new URL("../dist/", import.meta.url), COPY, { recursive: true });
   server = await serve(0);
-  browser = await chromium.launch({
-    channel: "chrome",
-    // Lets audio start without a gesture, so the click test shows the listeners built the engine,
-    // not whether headless Chrome counted the click as a gesture.
-    args: ["--autoplay-policy=no-user-gesture-required"],
-  });
+  browser = await LAUNCH[BROWSER]();
   page = await browser.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/test/page.html`);
@@ -522,7 +529,10 @@ test("with hover on, a hover is heard once audio runs, and never starts it", asy
   await hoverPage.close();
 });
 
-test("on a touch screen, a scroll that starts on a link is silent and a tap is heard", async () => {
+// The swipe is sent through Chrome's DevTools protocol, which only Chrome has.
+const CHROME_ONLY = BROWSER !== "chrome" && "the swipe is sent through Chrome's DevTools protocol";
+
+test("on a touch screen, a scroll that starts on a link is silent and a tap is heard", { skip: CHROME_ONLY }, async () => {
   const phone = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
   const touchPage = await phone.newPage();
   touchPage.on("pageerror", (error) => errors.push(error.message));
@@ -570,6 +580,9 @@ test("defining a built-in name replaces that sound, in attachSounds too", async 
     });
   });
   await own.click("#press");
+  // A browser may take a moment to start audio on a new page; the tap plays once it has.
+  await own.waitForFunction(() => window.taps > 0, null, { timeout: 2000 }).catch(() => {});
+  await own.waitForTimeout(150);
   assert.equal(await own.evaluate(() => window.taps), 1);
   await own.close();
 });
@@ -863,6 +876,9 @@ test("two copies of woodnote on a page share one audio context and hear a press 
     window.woodnote.playSound("tap", { force: true });
     return { contexts: window.contexts };
   });
+  // Audio may take a moment to start on a new page: let those two taps play, or go stale, first.
+  await fresh.waitForFunction(() => window.woodnote.isSoundUnlocked(), null, { timeout: 3000 });
+  await fresh.waitForTimeout(600);
   const once = await startedBy(fresh, () => fresh.click("#inside"));
   const alone = await startedBy(fresh, () => fresh.evaluate(() => window.woodnote.playSound("tap")));
   await fresh.close();
