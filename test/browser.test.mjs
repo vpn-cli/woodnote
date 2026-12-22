@@ -379,20 +379,20 @@ test("volume scales what is rendered", async () => {
 });
 
 test("a click on a button wakes the engine through attachSounds", async () => {
-  assert.equal(await page.evaluate(() => window.woodnote.isSoundLive()), false);
+  assert.equal(await page.evaluate(() => window.woodnote.isSoundUnlocked()), false);
   await page.click("#press");
-  await page.waitForFunction(() => window.woodnote.isSoundLive(), null, { timeout: 3000 });
+  await page.waitForFunction(() => window.woodnote.isSoundUnlocked(), null, { timeout: 3000 });
 });
 
 test("changing kit while the engine is live rebuilds it and keeps playing", async () => {
   const live = await page.evaluate(async () => {
-    const { configureSound, playSound, isSoundLive } = window.woodnote;
+    const { configureSound, playSound, isSoundUnlocked } = window.woodnote;
     for (const kit of ["glass", "felt", "chip", "wood"]) {
       configureSound({ kit });
       playSound("select", { force: true });
       await new Promise((resolve) => setTimeout(resolve, 60));
     }
-    return isSoundLive();
+    return isSoundUnlocked();
   });
   assert.equal(live, true);
 });
@@ -517,10 +517,10 @@ test("with hover on, a hover is heard once audio runs, and never starts it", asy
   await hoverPage.waitForFunction(() => "woodnote" in window);
   await hoverPage.hover("#press");
   await hoverPage.waitForTimeout(80);
-  assert.equal(await hoverPage.evaluate(() => window.woodnote.isSoundLive()), false, "a hover woke audio");
+  assert.equal(await hoverPage.evaluate(() => window.woodnote.isSoundUnlocked()), false, "a hover woke audio");
   // A click on text that isn't a control wakes audio without a sound of its own.
   await hoverPage.click("#blank");
-  await hoverPage.waitForFunction(() => window.woodnote.isSoundLive(), null, { timeout: 3000 });
+  await hoverPage.waitForFunction(() => window.woodnote.isSoundUnlocked(), null, { timeout: 3000 });
   await hoverPage.mouse.move(1, 1);
   assert.ok((await startedBy(hoverPage, () => hoverPage.hover("#press"))) > 0, "hover made no sound");
   // Moving within the same control is still the one hover.
@@ -541,9 +541,9 @@ test("on a touch screen, a scroll that starts on a link is silent and a tap is h
   await touchPage.evaluate(() => {
     const links = Array.from({ length: 80 }, (_, i) => `<a href="#to-${i}" style="display:block;padding:20px">Link ${i}</a>`);
     document.body.insertAdjacentHTML("afterbegin", `<nav id="links">${links.join("")}</nav>`);
-    window.woodnote.primeSound(true);
+    window.woodnote.prepareSound(true);
   });
-  await touchPage.waitForFunction(() => window.woodnote.isSoundLive(), null, { timeout: 3000 });
+  await touchPage.waitForFunction(() => window.woodnote.isSoundUnlocked(), null, { timeout: 3000 });
 
   const cdp = await phone.newCDPSession(touchPage);
   const touch = (type, y) =>
@@ -680,13 +680,13 @@ test("audio rests after a while with nothing to play, and the next sound wakes i
   const seen = await listening.evaluate(async () => {
     const { setRestDelay } = await import("/dist/page.js");
     setRestDelay(300);
-    const { playSound, isSoundLive } = window.woodnote;
+    const { playSound, isSoundUnlocked } = window.woodnote;
     playSound("tap");
     await wait(100);
     const playing = ear.context.state;
     await wait(800);
     const rested = ear.context.state;
-    const live = isSoundLive();
+    const live = isSoundUnlocked();
     window.started = 0;
     // Back to the usual wait, so audio doesn't rest again while the next sound is listened for.
     setRestDelay(30_000);

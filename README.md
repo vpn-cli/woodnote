@@ -316,8 +316,6 @@ import {
 - **`cueFor(element)`** returns the sound `attachSounds` would play for an element, or `null`.
 - **`slideStep(input)`** returns where a range input's value sits in its range, from 0 to 10: the `step` `attachSounds` plays `slide` with. For a slider of your own, `playSound("slide", { step })` does the same.
 
-Older names still work and will stay until 1.0: `primeSound` is `prepareSound`, `isSoundLive` is `isSoundUnlocked`, and `playOnArrival(name, waitMs)` is `playSound(name, { waitMs })`.
-
 ## License
 
 MIT

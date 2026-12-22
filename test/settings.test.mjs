@@ -69,10 +69,7 @@ test("without Web Audio, playing and listening do nothing and throw nothing", ()
   detach();
 });
 
-test("the older names still work, as the newer ones", async () => {
+test("the names deprecated before 1.0 are gone", async () => {
   const woodnote = await import("../dist/index.js");
-  assert.equal(woodnote.primeSound, woodnote.prepareSound);
-  assert.equal(woodnote.isSoundLive, woodnote.isSoundUnlocked);
-  assert.equal(typeof woodnote.playOnArrival, "function");
-  woodnote.playOnArrival("landing", 1000);
+  for (const name of ["primeSound", "isSoundLive", "playOnArrival"]) assert.equal(name in woodnote, false, name);
 });

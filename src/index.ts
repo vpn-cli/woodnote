@@ -35,15 +35,6 @@ export const hasSound: Woodnote["hasSound"] = main.hasSound;
 /** Renders one sound offline, to check its level and length without a speaker. It starts 10 ms in. */
 export const renderSound: Woodnote["renderSound"] = main.renderSound;
 
-/** @deprecated Use `prepareSound`, which now does the same, from a press or not. */
-export const primeSound = prepareSound;
-/** @deprecated Use `playSound(name, { waitMs })`, which does the same. */
-export function playOnArrival(name: Parameters<Woodnote["playSound"]>[0], waitMs: number) {
-  playSound(name, { waitMs });
-}
-/** @deprecated Use `isSoundUnlocked`, the same thing under a clearer name. */
-export const isSoundLive = isSoundUnlocked;
-
 export { isSoundUnlocked };
 export { createWoodnote } from "./woodnote.js";
 export type { Woodnote } from "./woodnote.js";
