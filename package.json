@@ -53,7 +53,8 @@
     "test:browser": "npm run build && node scripts/test-browser.mjs",
     "review": "npm run build && node scripts/serve.mjs",
     "report": "npm run build && node scripts/report.mjs",
-    "size": "npm run build && node scripts/size.mjs"
+    "size": "npm run build && node scripts/size.mjs",
+    "perf": "npm run build && node scripts/perf.mjs"
   },
   "peerDependencies": {
     "node-web-audio-api": ">=2",
