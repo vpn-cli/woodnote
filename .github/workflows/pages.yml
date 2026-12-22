@@ -1,0 +1,44 @@
+# Publishes the demo page to https://vpn-cli.github.io/woodnote/
+name: Demo page
+
+on:
+  push:
+    branches: [main]
+    paths: [demo/**, src/**]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Put the demo and the built package side by side
+        run: |
+          mkdir _site
+          sed 's#"\.\./dist/#"./dist/#' demo/index.html > _site/index.html
+          cp -r dist _site/dist
+          grep -q '"./dist/index.js"' _site/index.html
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5
