@@ -692,15 +692,25 @@ test("audio rests after a while with nothing to play, and the next sound wakes i
     // takes a browser from 30 ms to well over 500 on a slow machine, so the sound may wait for it.
     setRestDelay(30_000);
     playSound("notice", { waitMs: 5000 });
-    const heard = await loudest(1500);
-    return { playing, rested, live, woke: ear.context.state, started: window.started, heard };
+    // What happened, every 50 ms, for the message if the sound isn't heard.
+    const timeline = [];
+    let heard = -Infinity;
+    for (const end = performance.now() + 1500; performance.now() < end; await wait(50)) {
+      const level = peak();
+      heard = Math.max(heard, level);
+      timeline.push(`${ear.context.state} t=${ear.context.currentTime.toFixed(3)} ${level.toFixed(0)}dB`);
+    }
+    return { playing, rested, live, woke: ear.context.state, started: window.started, heard, timeline };
   });
   await listening.close();
   assert.equal(seen.playing, "running");
   assert.equal(seen.rested, "suspended", "audio kept running with nothing to play");
   assert.equal(seen.live, true, "resting counted as the browser holding audio");
   assert.equal(seen.woke, "running", "the next sound didn't wake audio");
-  assert.ok(seen.started > 0 && seen.heard > -60, `the next sound wasn't heard (${seen.heard.toFixed(1)} dB)`);
+  assert.ok(
+    seen.started > 0 && seen.heard > -60,
+    `the next sound wasn't heard (${seen.heard.toFixed(1)} dB, ${seen.started} sources): ${seen.timeline.join(", ")}`
+  );
 });
 
 test("audio woodnote rested starts again when the mouse moves, before any press", async () => {
