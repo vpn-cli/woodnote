@@ -209,7 +209,9 @@ export function partial(
   envelope(amp.gain, at, level, attack, decay);
   osc.connect(amp).connect(out);
   osc.start(at);
-  osc.stop(at + attack + decay * 1.25 + 0.01);
+  // A slower attack than the usual 3 ms pushes the stop back by the difference, so the default
+  // stops where it always has.
+  osc.stop(at + decay * 1.25 + 0.01 + Math.max(0, attack - 0.003));
 }
 
 /** A sine, struck. */
