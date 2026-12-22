@@ -595,6 +595,12 @@ async function listeningPage(query = "", where = browser) {
       return 20 * Math.log10(data.reduce((most, s) => Math.max(most, Math.abs(s)), 1e-9));
     };
     window.wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    // The loudest peak over the next `ms`: a sound that starts a little late on a busy machine is still heard.
+    window.loudest = async (ms) => {
+      let most = -Infinity;
+      for (const end = performance.now() + ms; performance.now() < end; await wait(15)) most = Math.max(most, peak());
+      return most;
+    };
   });
   await listening.goto(`http://127.0.0.1:${server.address().port}/test/page.html${query}`);
   await listening.waitForFunction(() => "woodnote" in window);
@@ -617,9 +623,8 @@ test("turning sound off stops what is playing, and sound-off is still heard goin
     playSound("landing");
     await wait(500);
     toggleSound();
-    await wait(150);
-    heard.soundOff = peak();
-    await wait(2500);
+    heard.soundOff = await loudest(300);
+    await wait(2350);
     heard.afterToggle = peak();
     return heard;
   });
@@ -664,9 +669,11 @@ test("audio rests after a while with nothing to play, and the next sound wakes i
     const rested = ear.context.state;
     const live = isSoundLive();
     window.started = 0;
+    // Back to the usual wait, so audio doesn't rest again while the next sound is listened for.
+    setRestDelay(30_000);
     playSound("notice");
-    await wait(150);
-    return { playing, rested, live, woke: ear.context.state, started: window.started, heard: peak() };
+    const heard = await loudest(500);
+    return { playing, rested, live, woke: ear.context.state, started: window.started, heard };
   });
   await listening.close();
   assert.equal(seen.playing, "running");
@@ -687,8 +694,7 @@ test("stopSounds stops what is playing, and the next sound is heard", async () =
     await wait(300);
     const stopped = peak();
     playSound("notice");
-    await wait(100);
-    return { playing, stopped, next: peak() };
+    return { playing, stopped, next: await loudest(400) };
   });
   await listening.close();
   assert.ok(heard.playing > -40, `landing was quiet (${heard.playing.toFixed(1)} dB)`);
