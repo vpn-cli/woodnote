@@ -125,7 +125,7 @@ interface Defined {
 export const definedSounds = new Map<string, Defined>();
 
 /** How loud each instrument plays at level 1: about where woodnote's own sounds play it. */
-const USUAL = { mallet: 0.08, chime: 0.04, marimba: 0.06, bloom: 0.2, glow: 0.02, air: 0.25, swish: 0.07, blip: 0.05 };
+const USUAL = { mallet: 0.08, chime: 0.04, marimba: 0.06, bloom: 0.2, glow: 0.02, air: 0.25, swish: 0.07, blip: 0.08 };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 /** A number, or `fallback` when none was given or it isn't one. */
