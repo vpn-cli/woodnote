@@ -1,6 +1,6 @@
 # woodnote
 
-Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. There are no audio files to load and no dependencies. It is about 19 kB gzipped in all; a bundler leaves out the React parts and the file export unless you use them.
+Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. There are no audio files to load and no dependencies. Minified and gzipped, `playSound` alone adds about 7 kB to a page, `attachSounds` with a sound switch 9 kB, and everything 10.5 kB; a bundler leaves out the React parts and the file export unless you use them.
 
 Every tuned sound except `error` comes from one pentatonic scale, D major unless you pick another, so any two of them, together or one after the other, sound right. Four kits change the instruments without changing the tune, and [sounds of your own](#your-own-sounds) are made from the same instruments. For apps, games and video, the sounds [come as WAV files](#audio-files) too. Sounds drift a little each time they play, so one heard twenty times is never quite the same twice.
 
@@ -28,6 +28,15 @@ form.addEventListener("submit", () => playSound("success"));
 ```
 
 Sounds are on until the visitor turns them off, and that choice is remembered in `localStorage`, and followed at once by every other open tab of the site. To start with them off, so only a visitor who turns them on hears anything, call `configureSound({ defaultOn: false })`; a choice the visitor has already made is kept either way. Browsers usually allow sound only after the first press on a page, so nothing plays before that. A sound asked for before then is dropped rather than played late with that press; for one that should wait, such as a sound for the page arriving, give it longer: `playSound("landing", { waitMs: 8000 })`. After 30 seconds with nothing to play, woodnote suspends its audio so the sound card can rest, and the next sound wakes it.
+
+### Without a bundler
+
+```html
+<script type="module">
+  import { attachSounds } from "https://cdn.jsdelivr.net/npm/woodnote@0.8/+esm";
+  attachSounds();
+</script>
+```
 
 ### React
 
