@@ -67,12 +67,34 @@ function stored(): boolean | null {
   return value === null ? null : value !== "off";
 }
 
+let watching = false;
+
+/** Follows the choice when the visitor changes it in another tab of the same site. */
+function watchOtherTabs() {
+  if (watching || typeof window === "undefined") return;
+  watching = true;
+  window.addEventListener("storage", (event) => {
+    // Until the choice has been read here, nothing on this page can be showing the old one. A null
+    // key means another tab cleared storage.
+    if (choice === undefined || storageKey === null || (event.key !== null && event.key !== storageKey)) return;
+    try {
+      if (event.storageArea !== localStorage) return;
+    } catch {
+      return;
+    }
+    const before = isSoundEnabled();
+    choice = undefined;
+    if (isSoundEnabled() !== before) announce(!before);
+  });
+}
+
 /** The visitor's choice, or null if they haven't made one, or storage can't say. */
 function readChoice(): boolean | null {
   if (choice === undefined) {
     if (typeof window === "undefined") return null;
     try {
       choice = stored();
+      watchOtherTabs();
     } catch {
       // Storage can be blocked (a sandboxed frame, strict privacy settings): there is no choice to read.
       choice = null;
@@ -148,6 +170,7 @@ export function setSoundEnabled(on: boolean) {
 
 /** Calls `listener` whenever sounds are turned on or off. Returns a function that stops it. */
 export function onSoundChange(listener: (on: boolean) => void) {
+  watchOtherTabs();
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

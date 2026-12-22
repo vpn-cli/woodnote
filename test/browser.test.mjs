@@ -466,10 +466,11 @@ test("defining a built-in name replaces that sound, in attachSounds too", async 
 
 /**
  * A test page whose output is measured: `peak()` is the loudest sample, in dBFS, of the last 0.17 s
- * that reached the speakers, from every engine on the page's audio context.
+ * that reached the speakers, from every engine on the page's audio context. `where` is the browser, or a
+ * context to share with other pages, as tabs of one site share storage.
  */
-async function listeningPage(query = "") {
-  const listening = await browser.newPage();
+async function listeningPage(query = "", where = browser) {
+  const listening = await where.newPage();
   listening.on("pageerror", (error) => errors.push(error.message));
   await listening.addInitScript(() => {
     const connect = AudioNode.prototype.connect;
@@ -524,6 +525,26 @@ test("turning sound off stops what is playing, and sound-off is still heard goin
   assert.ok(heard.soundOff > -50, `sound-off wasn't heard (${heard.soundOff.toFixed(1)} dB)`);
   // sound-off's room has rung out by then; landing would still be playing.
   assert.ok(heard.afterToggle < -60, `still heard after the switch (${heard.afterToggle.toFixed(1)} dB)`);
+});
+
+test("turning sound off in one tab stops a sound playing in another", async () => {
+  const site = await browser.newContext();
+  const [one, two] = [await listeningPage("", site), await listeningPage("", site)];
+  for (const tab of [one, two]) await tab.evaluate(() => window.woodnote.configureSound({ storageKey: "two-tabs" }));
+  const before = await two.evaluate(async () => {
+    window.woodnote.playSound("landing");
+    await wait(500);
+    return peak();
+  });
+  await one.evaluate(() => window.woodnote.setSoundEnabled(false));
+  const after = await two.evaluate(async () => {
+    await wait(400);
+    return { on: window.woodnote.isSoundEnabled(), peak: peak() };
+  });
+  await site.close();
+  assert.ok(before > -40, `landing was quiet (${before.toFixed(1)} dB)`);
+  assert.equal(after.on, false, "the other tab still has sounds on");
+  assert.ok(after.peak < -100, `still heard in the other tab (${after.peak.toFixed(1)} dB)`);
 });
 
 test("a new volume reaches a sound already playing", async () => {
