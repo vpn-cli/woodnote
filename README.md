@@ -1,8 +1,8 @@
 # woodnote
 
-Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. There are no audio files to load and no dependencies. It is about 16 kB gzipped.
+Interface sounds made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. There are no audio files to load and no dependencies. It is about 17 kB gzipped.
 
-Every tuned sound except `error` comes from one pentatonic scale, D major unless you pick another, so any two of them, together or one after the other, sound right. Four kits change the instruments without changing the tune. Sounds drift a little each time they play, so one heard twenty times is never quite the same twice.
+Every tuned sound except `error` comes from one pentatonic scale, D major unless you pick another, so any two of them, together or one after the other, sound right. Four kits change the instruments without changing the tune, and [sounds of your own](#your-own-sounds) are made from the same instruments. Sounds drift a little each time they play, so one heard twenty times is never quite the same twice.
 
 **[Hear every sound](https://vpn-cli.github.io/woodnote/)**
 
@@ -166,6 +166,53 @@ The kits are balanced to about the same loudness as `wood`, so switching one doe
 
 In every scale, `error` plays two falling notes just outside it. A kit, key or scale woodnote doesn't know is reported with `console.warn` and the current one kept. Changes apply to the next sound played, and a sound still ringing when the kit changes is cut short. `KIT_NAMES`, `KEY_NAMES` and `SCALE_NAMES` list the accepted values.
 
+## Your own sounds
+
+```js
+import { defineSound, playSound } from "woodnote";
+
+const coin = defineSound("coin", {
+  room: 0.2,
+  play({ mallet, chime, note }) {
+    mallet(note(5));
+    chime(note(10), { at: 0.08 });
+  },
+});
+
+playSound(coin);
+```
+
+```html
+<button data-sound="coin">Collect</button>
+```
+
+`defineSound(name, recipe)` makes a sound from the instruments woodnote's own sounds are made from. It plays in the key and scale in use, on the kit in use and in the same room, so it agrees with everything else. `playSound`, `renderSound`, `playOnArrival` and `data-sound` all take its name.
+
+`play` runs each time the sound plays, and gets the instruments. Each tuned one takes a frequency in hertz, and `note(n)` gives the notes of the scale, so the sound changes key along with the rest. Every instrument also takes `at`, when it starts in seconds after the sound does (default 0), and `level`, how loud from 0 to 2, where 1 is how loud woodnote's own sounds play it (default 1).
+
+| Instrument            | What it is                                                   | Its other options, with defaults                                                       |
+| --------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `mallet(hz)`          | A short struck note: a wooden bar on `wood`                  | `decay`, how long it rings in seconds (0.4)                                            |
+| `chime(hz)`           | A bright, ringing note: a music-box tine on `wood`           | `decay` (1.2); on `wood` and `glass`, `ratio` (4) and `brightness` (1.4)               |
+| `marimba(hz)`         | A marimba note that rings on for seconds, for slow phrases   | `pan`, from -1 to 1 (low notes sit left, high ones right); `linger`, how much longer (1) |
+| `bloom(hz)`           | A deep, soft swell of bass under a long sound                | `length` (4)                                                                           |
+| `glow([hz, ...])`     | A held chord under a filter that opens or closes             | `length` (1); `from` and `to`, the filter in hertz (300 and 1500); `peak` (0.4)        |
+| `air(hz)`             | A tick of filtered noise: the click of a tap or a key        | `length` (0.014); `q`, how narrow the band of noise is (2.6)                           |
+| `swish(fromHz, toHz)` | Air moving past, swept from one frequency to another         | `length` (0.2); `q` (0.8); `peak` (0.5); `pan: [from, to]`                             |
+| `blip(hz)`            | A short untuned blip in the kit's own waveform               | `decay` (0.04); `glideTo`, a frequency to slide to                                     |
+
+`play` also gets:
+
+- `note(n)`: the nth note of the scale in hertz. 0 is the key's root near D4, 5 is an octave up and -5 an octave down.
+- `step`: the `step` the sound was played with, or 0. `mallet(note(5 + step))` climbs with an option's place in a row.
+- `drift(amount)`: a number near 1, up to `amount` above or below it, different each time. `air(2400 * drift(0.1))` is never quite the same twice.
+
+`room` is how much of the sound rings in the room, from 0 to 1. Woodnote's own sounds use from 0.02 for `hover` to 0.34 for `added`, and the default is 0.15.
+
+Giving a built-in name replaces that sound everywhere: `defineSound("tap", ...)` changes every press `attachSounds` hears. Defining a name again replaces it too. `"none"` and `"custom"` can't be used, since they already mean something to `data-sound`. In TypeScript, play a sound through the name `defineSound` returns, `playSound(coin)`, so a mistyped name is still caught.
+
+A sound of your own can't break the page. If it throws, for instance because an instrument got a note's place (`mallet(5)`) where a frequency goes, the error is reported with `console.error` and the page carries on. Playing a name that doesn't exist is reported with `console.warn`.
+
 ## API
 
 ```ts
@@ -184,6 +231,7 @@ import {
   playOnArrival, // (name, waitMs) => void
   isSoundLive, // () => boolean
   renderSound, // (name, options?, seconds?) => Promise<AudioBuffer>
+  defineSound, // (name, { room?, play }) => name
   cueFor, // (element) => { name, step? } | null
   slideStep, // (input) => number
   SOUND_NAMES,
@@ -205,6 +253,7 @@ import {
 - **`prepareSound()`** builds the audio engine ahead of a sound that has to be on time, at a moment when nothing else is happening.
 - **`playOnArrival(name, waitMs)`** plays a sound as the page loads. A browser won't play it before the visitor has pressed something, so it waits up to `waitMs` for that first press and plays then.
 - **`renderSound(name, options, seconds)`** renders a sound offline into an `AudioBuffer`, to measure it without a speaker.
+- **`defineSound(name, { room, play })`** makes a [sound of your own](#your-own-sounds) from woodnote's instruments and returns its name.
 - **`cueFor(element)`** returns the sound `attachSounds` would play for an element, or `null`.
 - **`slideStep(input)`** returns where a range input's value sits in its range, from 0 to 10: the `step` `attachSounds` plays `slide` with. For a slider of your own, `playSound("slide", { step })` does the same.
 
