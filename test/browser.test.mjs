@@ -225,6 +225,30 @@ test("a sound at the start of a render is as loud as the same sound later", asyn
   assert.ok(Math.abs(gap) < 1, `the first blip is ${gap.toFixed(1)} dB from the second`);
 });
 
+test("exportSound makes a WAV file in the browser, and refuses a sound that doesn't exist", async () => {
+  const result = await page.evaluate(async () => {
+    const { exportSound } = window.woodnote;
+    const bytes = await exportSound("success", { sampleRate: 44100 });
+    const view = new DataView(bytes.buffer);
+    const missing = await exportSound("nowhere-at-all").then(
+      () => "played",
+      (error) => error.message
+    );
+    return {
+      riff: String.fromCharCode(...bytes.subarray(0, 4)),
+      rate: view.getUint32(24, true),
+      bits: view.getUint16(34, true),
+      seconds: view.getUint32(40, true) / 4 / 44100,
+      missing,
+    };
+  });
+  assert.equal(result.riff, "RIFF");
+  assert.equal(result.rate, 44100);
+  assert.equal(result.bits, 16);
+  assert.ok(result.seconds > 0.5 && result.seconds < 4, `success lasts ${result.seconds}s`);
+  assert.match(result.missing, /no sound called "nowhere-at-all"/);
+});
+
 test("rendering a sound that doesn't exist warns and renders silence", async () => {
   const { peak, said } = await page.evaluate(async () => {
     const said = [];
