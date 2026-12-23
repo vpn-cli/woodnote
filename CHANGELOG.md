@@ -2,7 +2,7 @@
 
 woodnote follows [semantic versioning](https://semver.org) from 1.0.0 on: a minor version adds things and a patch fixes them, and anything that could break a page that uses woodnote waits for the next major version. What counts as breaking includes a sound changing its name, and a sound changing enough that a page sounds noticeably different. Small changes to how a sound is voiced can come in a minor version, and are listed here.
 
-## 1.0.0
+## 1.0.0 (2026-12-23)
 
 ### Breaking
 

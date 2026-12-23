@@ -1,6 +1,6 @@
 {
   "name": "woodnote",
-  "version": "0.8.0",
+  "version": "1.0.0",
   "description": "Interface sounds for the web, made with the Web Audio API: every button, tab and switch gets a fitting sound from its ARIA role, all in one key. Four kits, a switch for visitors, no audio files.",
   "keywords": [
     "sound",
