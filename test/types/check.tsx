@@ -1,5 +1,5 @@
 // Type tests: this file must compile, and each @ts-expect-error must catch a mistake.
-import { defineSound, playSound, type PlayableSound } from "woodnote";
+import { defineSound, exportSound, playSound, type PlayableSound } from "woodnote";
 import { SoundToggle, useSoundCues } from "woodnote/react";
 
 declare module "woodnote" {
@@ -15,6 +15,12 @@ playSound(defineSound("bubble", { play: ({ mallet, note }) => mallet(note(5)) })
 playSound("coyn");
 
 const named: PlayableSound[] = ["select", "coin"];
+
+// A rendered file goes straight into a Blob or a Response.
+export async function download() {
+  const bytes = await exportSound("tap");
+  return [new Blob([bytes], { type: "audio/wav" }), new Response(bytes)];
+}
 
 export function Page() {
   useSoundCues();

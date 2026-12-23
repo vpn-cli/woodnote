@@ -11,6 +11,12 @@ export const STEPS: Readonly<Record<string, number>> = { select: 7, slide: 11, "
 /** Audio to write: an `AudioBuffer`, or anything shaped like one. */
 export type AudioData = Pick<AudioBuffer, "numberOfChannels" | "sampleRate" | "length" | "getChannelData">;
 
+/**
+ * A WAV file's bytes, ready for `new Blob([bytes])`, `new Response(bytes)` or `writeFile`. Written this way
+ * rather than as `Uint8Array<ArrayBuffer>` so that TypeScript before 5.7 reads it too.
+ */
+export type WavBytes = Uint8Array & { readonly buffer: ArrayBuffer };
+
 export interface WavOptions {
   /** 16 (default), 24, or 32 for floating point. 16-bit is dithered, so quiet tails fade out smoothly. */
   bitDepth?: 16 | 24 | 32;
@@ -80,11 +86,11 @@ export async function renderForFile(
 }
 
 /** Encodes audio as a WAV file: PCM at 16 or 24 bits, or floating point at 32. */
-export function encodeWav(audio: AudioData, { seed, ...options }: WavOptions = {}): Uint8Array<ArrayBuffer> {
+export function encodeWav(audio: AudioData, { seed, ...options }: WavOptions = {}): WavBytes {
   return seeded(seedOf(seed), () => encode(audio, options));
 }
 
-function encode(audio: AudioData, { bitDepth = 16, gain = 1 }: WavOptions): Uint8Array<ArrayBuffer> {
+function encode(audio: AudioData, { bitDepth = 16, gain = 1 }: WavOptions): WavBytes {
   if (bitDepth !== 16 && bitDepth !== 24 && bitDepth !== 32) {
     throw new RangeError(`woodnote: bitDepth is 16, 24 or 32, not ${String(bitDepth)}.`);
   }

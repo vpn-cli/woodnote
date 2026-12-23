@@ -26,6 +26,8 @@ jobs:
       - run: npm test
       # Minified and gzipped sizes, each under its budget.
       - run: node scripts/size.mjs
+      # The published types, as the oldest TypeScript the README promises reads them.
+      - run: npx -y -p typescript@5.0 tsc -p test/types/tsconfig.json
 
   # The same browser test in Firefox and WebKit (Safari's engine), Playwright's builds of them.
   other-browsers:
