@@ -39,6 +39,7 @@ woodnote follows [semantic versioning](https://semver.org) from 1.0.0 on: a mino
 - `stopSounds()` and turning sound off call off sounds still waiting for audio to start, which played on the first press.
 - Changing kit fades out what the old kit is still ringing at once, not when the next sound plays.
 - A sound played while woodnote was putting audio to rest froze with it and played late; it now wakes audio again.
+- A woodnote the page no longer uses can be garbage-collected. The window's listeners for the visitor's choice held every woodnote ever made, with its engine and the page's `onSoundChange` listeners.
 - A checkbox, radio button or slider in an iframe whose document is attached is heard.
 - `renderSound` and `exportSound` without Web Audio, as in Node without node-web-audio-api, reject and say what they need, rather than throwing.
 - `waitMs` above about 24 days no longer drops the sound at once.

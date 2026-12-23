@@ -246,6 +246,7 @@ The functions woodnote exports belong to the page's own woodnote. `createWoodnot
 - `chat.defineSound(...)` makes a sound only `chat` plays, in place of any by the same name. `defineSound` from the package makes one every woodnote can play.
 - `attachSounds`, `bindSoundToggle` and `exportSound` take `{ woodnote }`. In React, `<WoodnoteProvider value={chat}>` gives it to everything inside. Make it once, outside a component.
 - Every woodnote plays through the page's one audio context, even woodnotes from two copies of the package in one bundle, so they start, rest and wake together.
+- A woodnote needs no cleanup. Once your code stops referring to it and anything it was attached with is detached, nothing on the page keeps it alive, so it can be garbage-collected like any other object.
 
 ## Your own sounds
 
