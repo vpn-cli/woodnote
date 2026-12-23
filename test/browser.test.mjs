@@ -628,8 +628,19 @@ async function listeningPage(query = "", where = browser) {
   return listening;
 }
 
+/**
+ * Starts audio on `on` and waits for it, for a test about what happens once sound plays. Firefox can take
+ * a second to start audio on a fresh page, longer than a sound waits for it, and a sound that waited too
+ * long is dropped.
+ */
+async function startAudio(on) {
+  await on.evaluate(() => window.woodnote.prepareSound());
+  await on.waitForFunction(() => window.audioState() === "running", null, { timeout: 5000 });
+}
+
 test("turning sound off stops what is playing, and sound-off is still heard going", async () => {
   const listening = await listeningPage();
+  await startAudio(listening);
   const heard = await listening.evaluate(async () => {
     const { playSound, setSoundEnabled, toggleSound } = window.woodnote;
     const heard = {};
@@ -660,6 +671,7 @@ test("turning sound off stops what is playing, and sound-off is still heard goin
 test("turning sound off in one tab stops a sound playing in another", async () => {
   const site = await browser.newContext();
   const [one, two] = [await listeningPage("", site), await listeningPage("", site)];
+  for (const tab of [one, two]) await startAudio(tab);
   for (const tab of [one, two]) await tab.evaluate(() => window.woodnote.configureSound({ storageKey: "two-tabs" }));
   const before = await two.evaluate(async () => {
     window.woodnote.playSound("landing");
@@ -679,6 +691,7 @@ test("turning sound off in one tab stops a sound playing in another", async () =
 
 test("audio rests after a while with nothing to play, and the next sound wakes it", async () => {
   const listening = await listeningPage();
+  await startAudio(listening);
   const seen = await listening.evaluate(async () => {
     const { setRestDelay } = await import("/dist/page.js");
     setRestDelay(300);
@@ -728,6 +741,7 @@ test("audio rests after a while with nothing to play, and the next sound wakes i
 
 test("audio woodnote rested starts again when the mouse moves, before any press", async () => {
   const listening = await listeningPage();
+  await startAudio(listening);
   const rested = await listening.evaluate(async () => {
     const { setRestDelay } = await import("/dist/page.js");
     setRestDelay(200);
@@ -748,6 +762,7 @@ test("audio woodnote rested starts again when the mouse moves, before any press"
 
 test("stopSounds stops what is playing, and the next sound is heard", async () => {
   const listening = await listeningPage();
+  await startAudio(listening);
   const heard = await listening.evaluate(async () => {
     const { playSound, stopSounds } = window.woodnote;
     playSound("landing");
@@ -767,6 +782,7 @@ test("stopSounds stops what is playing, and the next sound is heard", async () =
 
 test("a new volume reaches a sound already playing", async () => {
   const listening = await listeningPage();
+  await startAudio(listening);
   const [before, after] = await listening.evaluate(async () => {
     const { playSound, configureSound } = window.woodnote;
     playSound("landing");
@@ -971,6 +987,7 @@ function fresh_render() {
 
 test("stopSounds ends every source, even notes scheduled for later", async () => {
   const listening = await listeningPage();
+  await startAudio(listening);
   const left = await listening.evaluate(async () => {
     const live = [];
     for (const Node of [OscillatorNode, AudioBufferSourceNode]) {
@@ -1020,6 +1037,8 @@ test("a stopped engine lets go of its reverb, so stopping often doesn't run the 
 });
 
 test("only key sounds get the shorter repeat window, not any name that starts with key", async () => {
+  // Audio on this page may have rested by now; counting sources needs it running.
+  await startAudio(page);
   const counts = await page.evaluate(async () => {
     const { playSound, defineSound } = window.woodnote;
     defineSound("keynote", { play: ({ mallet, note }) => mallet(note(5)) });
@@ -1048,6 +1067,7 @@ test("only key sounds get the shorter repeat window, not any name that starts wi
       performance.now = realNow;
     }
   });
+  assert.ok(counts.key[0] > 0 && counts.keynote[0] > 0, `key and keynote should make a sound: ${JSON.stringify(counts)}`);
   assert.equal(counts.key[1], counts.key[0] * 2, "a second key 20 ms after the first was dropped");
   assert.equal(counts.keynote[1], counts.keynote[0], "keynote 20 ms after itself was played twice");
 });
@@ -1211,6 +1231,7 @@ test("stopSounds calls off a sound still waiting for the first press, and waitMs
 
 test("changing kit fades out what the old kit is still ringing, at once", async () => {
   const listening = await listeningPage();
+  await startAudio(listening);
   const left = await listening.evaluate(async () => {
     const live = [];
     for (const Node of [OscillatorNode, AudioBufferSourceNode]) {
@@ -1304,6 +1325,25 @@ test("with the browser's own autoplay rules, sound is unlocked by the first pres
   } finally {
     await strict.close();
   }
+});
+
+test("hover comes back to a control after the mouse visits an attachSounds nested inside", async () => {
+  const fresh = await freshPage("?hover");
+  await recordSounds(fresh, ["hover"]);
+  await fresh.evaluate(() => {
+    const inner = document.createElement("div");
+    inner.innerHTML = "<button id='inner'>Inner</button>";
+    document.body.append(inner);
+    // Nearest the press, and without hover, so moving over its button is silent.
+    window.woodnote.attachSounds(inner);
+  });
+  await fresh.click("#blank");
+  await fresh.waitForFunction(() => window.audioState() === "running", null, { timeout: 3000 });
+  await fresh.mouse.move(1, 1);
+  assert.deepEqual(await heardAfter(fresh, () => fresh.hover("#press")), ["hover"]);
+  assert.deepEqual(await heardAfter(fresh, () => fresh.hover("#inner"), 0), []);
+  assert.deepEqual(await heardAfter(fresh, () => fresh.hover("#press")), ["hover"], "coming back to the control was silent");
+  await fresh.close();
 });
 
 test("the page threw no errors", () => {

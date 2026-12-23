@@ -264,8 +264,6 @@ export function attachSounds(
     ["pointerup", wake],
     ["keydown", wake],
   ];
-  if (hover) listeners.push(["pointerover", handleOver]);
-
   // Only the attachment nearest the press hears it.
   const heard = listeners.map(([type, listener]): [string, (event: Event) => void] => [
     type,
@@ -273,6 +271,9 @@ export function attachSounds(
       if (hears(event, me)) listener(event);
     },
   ]);
+  // Over an attachSounds nested inside this one, the mouse has left whatever this one last heard it
+  // enter, so coming back to that control is a hover again.
+  if (hover) heard.push(["pointerover", (event) => (hears(event, me) ? handleOver(event) : (hovered = null))]);
   // Audio woodnote rested after a quiet while starts again as the visitor heads for something to press:
   // the mouse moving, focus moving, or a finger landing (in handlePointer). By the press, it is running.
   const approaching: [string, (event: Event) => void][] = ["pointermove", "focusin"].map((type) => [type, approach]);
