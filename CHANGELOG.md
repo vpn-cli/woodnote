@@ -15,19 +15,32 @@ woodnote follows [semantic versioning](https://semver.org) from 1.0.0 on: a mino
 - `createWoodnote(config)` makes a woodnote with its own kit, key, scale, volume, storage key and sounds, for a widget or a part of a page that should sound different. The functions woodnote exports are the page's own woodnote.
 - `attachSounds`, `bindSoundToggle` and `exportSound` take `{ woodnote }`. In React, `<WoodnoteProvider value={woodnote}>` gives one to `useSoundCues`, `useSoundCuesRef`, `useSoundEnabled` and `<SoundToggle />`, and `useWoodnote()` returns the one in use.
 - `hasSound(name)` tells whether a sound can be played.
+- Controls inside open shadow roots are heard, and `data-sound` on a custom element names the sound of the control inside it. `attachSounds` takes a `ShadowRoot`.
+- Enter and Space on a control drawn with a role, such as `<div role="switch">`, are heard.
+- `playSound(name, { waitMs: Infinity })` waits until audio starts, however long that takes.
 
 ### Changed
 
 - Where several `attachSounds` listen around a press, only the one nearest to it plays, so each press is heard once.
 - Every woodnote on a page plays through one audio context, even woodnotes from two copies of the package in one bundle.
 - Woodnotes that remember the visitor's choice under the same storage key follow each other at once on the page, as they already did across tabs.
+- Sounds made with `defineSound` are kept with the page, so every copy of woodnote on it plays them, and the export command's `--import` reaches them.
+- The same sound at another step is another press: an arrow key held down in a list is heard at each move, not every other one.
+- `isSoundUnlocked()` is true once the visitor has pressed something, even with sound off and no audio made yet.
+- `renderSound` renders the whole sound by default: 4 seconds, or 11 for `landing`, which 2.5 cut short.
 
 ### Fixed
 
 - `stopSounds()`, turning sound off and changing kit now end notes scheduled for later, rather than leaving them running unheard until their time.
 - Only `key`, `key-miss`, `key-space` and `key-back` get the shorter repeat window for fast typing, not every sound whose name starts with "key".
 - A stopped engine lets go of its reverb at once. Each `stopSounds()` or kit change left megabytes outside the JavaScript heap for the garbage collector, and a page that stopped sounds about 1,500 times in a row crashed Chrome's tab.
-- After 30 quiet seconds, audio starts waking as the mouse moves, focus moves or a finger lands, so the next press isn't heard late.
+- After 30 quiet seconds, audio starts waking as the mouse moves, focus moves or a finger lands, so the next press isn't heard late. With sound off, it stays asleep.
+- `stopSounds()` and turning sound off call off sounds still waiting for audio to start, which played on the first press.
+- Changing kit fades out what the old kit is still ringing at once, not when the next sound plays.
+- A sound played while woodnote was putting audio to rest froze with it and played late; it now wakes audio again.
+- A checkbox, radio button or slider in an iframe whose document is attached is heard.
+- `renderSound` and `exportSound` without Web Audio, as in Node without node-web-audio-api, reject and say what they need, rather than throwing.
+- `waitMs` above about 24 days no longer drops the sound at once.
 - A sound waiting for audio to start plays once the audio clock moves. WebKit reports audio as running a moment before its clock starts, and could lose a sound scheduled in that moment.
 
 ## 0.8.0 (2026-12-23)

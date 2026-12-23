@@ -1,6 +1,6 @@
 # woodnote
 
-Interface sounds for the web, made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. Call `attachSounds()` and every button, link, tab and switch on the page makes a fitting sound, picked from what the control already tells screen readers. Visitors get a switch that turns sound off and remembers it. There are no audio files to load and no dependencies. Minified and gzipped, `playSound` alone adds 8.5 kB to a page, `attachSounds` with a sound switch 10.6 kB, and everything 11.7 kB; a bundler leaves out the React parts and the file export unless you use them.
+Interface sounds for the web, made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. Call `attachSounds()` and every button, link, tab and switch on the page makes a fitting sound, picked from what the control already tells screen readers. Visitors get a switch that turns sound off and remembers it. There are no audio files to load and no dependencies. Minified and gzipped, `playSound` alone adds 8.7 kB to a page, `attachSounds` with a sound switch 11.2 kB, and everything 12.3 kB; a bundler leaves out the React parts and the file export unless you use them.
 
 Every tuned sound except `error` comes from one pentatonic scale, D major unless you pick another, so any two of them, together or one after the other, sound right. Four kits change the instruments without changing the tune, and [sounds of your own](#your-own-sounds) are made from the same instruments. For apps, games and video, the sounds [come as WAV files](#audio-files) too. Sounds drift a little each time they play, so one heard twenty times is never quite the same twice.
 
@@ -37,7 +37,7 @@ bindSoundToggle(document.querySelector("#sound"));
 form.addEventListener("submit", () => playSound("success"));
 ```
 
-Sounds are on until the visitor turns them off, and that choice is remembered in `localStorage`, and followed at once by every other open tab of the site. To start with them off, so only a visitor who turns them on hears anything, call `configureSound({ defaultOn: false })`; a choice the visitor has already made is kept either way. Browsers usually allow sound only after the first press on a page, so nothing plays before that. A sound asked for before then is dropped rather than played late with that press; for one that should wait, such as a sound for the page arriving, give it longer: `playSound("landing", { waitMs: 8000 })`. After 30 seconds with nothing to play, woodnote suspends its audio so the sound card can rest, and the next sound wakes it.
+Sounds are on until the visitor turns them off, and that choice is remembered in `localStorage`, and followed at once by every other open tab of the site. To start with them off, so only a visitor who turns them on hears anything, call `configureSound({ defaultOn: false })`; a choice the visitor has already made is kept either way. Browsers usually allow sound only after the first press on a page, so nothing plays before that. A sound asked for before then is dropped rather than played late with that press; for one that should wait, such as a sound for the page arriving, give it longer: `playSound("landing", { waitMs: 8000 })`. After 30 seconds with nothing to play, woodnote suspends its audio so the sound card can rest. The next sound wakes it, and with sound on it starts waking as the mouse or focus moves, so the next press isn't heard late.
 
 ### Without a bundler
 
@@ -86,7 +86,7 @@ In Next.js and other React Server Components setups, `<SoundToggle />` can go st
 
 ### Vue, Svelte and the rest
 
-`attachSounds()` listens at the document, so it hears controls however they were rendered, including ones added later. Call it once in the browser, and call what it returns to stop.
+`attachSounds()` listens at the document, so it hears controls however they were rendered, including ones added later and ones inside open shadow roots, such as a design system's custom elements. `data-sound` on a custom element names the sound of the control drawn inside it: `<my-button data-sound="copy">`. Call it once in the browser, and call what it returns to stop.
 
 ```js
 // Vue
@@ -128,7 +128,7 @@ onBeforeUnmount(() => detach());
 | `<input type="range">`                            | `slide` as it moves, once for each tenth of its range, its note rising with the value |
 | Disabled (`disabled` or `aria-disabled="true"`)   | nothing                                                                               |
 
-Each sound comes from the side of the screen the press was on. Keyboard presses (Enter and Space) are heard too. On a touch screen a press is heard when the finger lifts, so a finger that lands on a link to scroll the page makes no sound.
+Each sound comes from the side of the screen the press was on. Keyboard presses (Enter and Space) are heard too, on native controls and on ones drawn with a role, such as a `<div role="switch">`. On a touch screen a press is heard when the finger lifts, so a finger that lands on a link to scroll the page makes no sound.
 
 Hover sounds are off unless you ask for them, since a page with many controls makes a lot of them:
 
@@ -344,7 +344,7 @@ const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
 import {
   playSound, // (name, { x?, step?, force?, volume?, waitMs? }) => void
   stopSounds, // () => void
-  attachSounds, // (root?: Document | Element | null, { hover?, woodnote? }) => () => void
+  attachSounds, // (root?: Document | Element | ShadowRoot | null, { hover?, woodnote? }) => () => void
   bindSoundToggle, // (button, { onChange?, woodnote? }) => () => void
   toggleSound, // () => boolean
   isSoundEnabled, // () => boolean
@@ -369,8 +369,8 @@ import {
 } from "woodnote";
 ```
 
-- **`playSound(name, options)`** plays a sound. `x` is where it happened across the screen, from 0 (left) to 1 (right). `step` is its place in a row, which picks the note for `select` and `page-in`. `force` plays it even with sounds off, for something the visitor asked to hear. `volume`, from 0 to 1, plays it quieter than usual. `waitMs` is how long it may wait for the visitor's first press while the browser is holding audio (default 500); a sound for the page arriving can wait longer, and plays with that press.
-- **`stopSounds()`** stops every sound that is playing, over 30 ms. Sounds played after it are heard as usual.
+- **`playSound(name, options)`** plays a sound. `x` is where it happened across the screen, from 0 (left) to 1 (right). `step` is its place in a row, which picks the note for `select` and `page-in`. `force` plays it even with sounds off, for something the visitor asked to hear. `volume`, from 0 to 1, plays it quieter than usual. `waitMs` is how long it may wait for the visitor's first press while the browser is holding audio (default 500); a sound for the page arriving can wait longer, and plays with that press. `Infinity` waits until audio starts, however long that takes.
+- **`stopSounds()`** stops every sound that is playing, over 30 ms, and calls off any still waiting for audio to start. Sounds played after it are heard as usual.
 - **`attachSounds(root, options)`** listens for presses, changes and slider moves under `root` (the whole document by default) and returns a function that stops listening. `{ hover: true }` adds [hover sounds](#how-presses-are-heard).
 - **`bindSoundToggle(button, { onChange })`** makes a button the sound switch: `role="switch"`, an `aria-checked` that follows the setting, and `toggleSound()` on press. `attachSounds` leaves it alone, so a press is heard once. Returns a function that unbinds it.
 - **`toggleSound()`** turns sounds on or off, remembers the choice and returns it. It plays `sound-on`, or stops whatever is playing and plays `sound-off`.
@@ -380,11 +380,11 @@ import {
 - **`getSoundConfig()`** returns the settings in use.
 - **`prepareSound(force)`** gets sound ready ahead of one that has to be on time: it builds the audio engine, and starts audio if the browser would let it yet. Call it at a quiet moment, or inside a press for a sound that comes after a wait, such as a reply from the network. `force` does it even with sounds off. `attachSounds` does this on every press, so most pages don't need it.
 - **`isSoundUnlocked()`** tells whether the browser lets the page make sound: false until the visitor's first press on the page, true after.
-- **`renderSound(name, options, seconds)`** renders a sound offline into an `AudioBuffer`, to measure it without a speaker. `seed` makes it render the same each time.
+- **`renderSound(name, options, seconds)`** renders a sound offline into an `AudioBuffer`, to measure it without a speaker. `seed` makes it render the same each time. `seconds` defaults to the whole sound: 4, or 11 for `landing`.
 - **`defineSound(name, { room, play })`** makes a [sound of your own](#your-own-sounds) from woodnote's instruments and returns its name.
 - **`hasSound(name)`** tells whether a sound by that name can be played: built in, or defined.
 - **`createWoodnote(config)`** makes [another woodnote](#more-than-one-woodnote-on-a-page), with settings and sounds of its own.
-- **`exportSound(name, options)`** renders a sound as a [WAV file](#audio-files), in the kit, key and scale in use, and returns its bytes. `step` picks the note, `sampleRate` defaults to 48000, `bitDepth` is 16 (default, dithered), 24, or 32 for floating point, `gain` multiplies every sample, and `seed`, a number, fixes every random choice so it exports the same each time. In Node it needs a Web Audio implementation such as node-web-audio-api.
+- **`exportSound(name, options)`** renders a sound as a [WAV file](#audio-files), in the kit, key and scale in use, and returns its bytes. `step` picks the note, `sampleRate` defaults to 48000, `bitDepth` is 16 (default, dithered), 24, or 32 for floating point, `gain` multiplies every sample, and `seed`, a number, fixes every random choice so it exports the same each time. In Node, `renderSound` and `exportSound` need a Web Audio implementation: install node-web-audio-api, and first set `globalThis.OfflineAudioContext = (await import("node-web-audio-api")).OfflineAudioContext`. Without one they reject and say so.
 - **`encodeWav(audio, { bitDepth, gain })`** writes any `AudioBuffer`, such as one from `renderSound`, as a WAV file.
 - **`cueFor(element)`** returns the sound `attachSounds` would play for an element, or `null`.
 - **`slideStep(input)`** returns where a range input's value sits in its range, from 0 to 10: the `step` `attachSounds` plays `slide` with. For a slider of your own, `playSound("slide", { step })` does the same.
@@ -393,10 +393,10 @@ import {
 
 | You import                                  | Adds, minified and gzipped |
 | ------------------------------------------- | -------------------------- |
-| `playSound`                                 | 8.5 kB                     |
-| `attachSounds` and `bindSoundToggle`        | 10.6 kB                    |
-| `useSoundCues` and `<SoundToggle />`        | 11.1 kB                    |
-| Everything                                  | 11.7 kB                    |
+| `playSound`                                 | 8.7 kB                     |
+| `attachSounds` and `bindSoundToggle`        | 11.2 kB                    |
+| `useSoundCues` and `<SoundToggle />`        | 11.8 kB                    |
+| Everything                                  | 12.3 kB                    |
 
 In Chrome on a laptop with an AMD Ryzen 7 6800H, `playSound` holds the main thread for 0.57 ms, the median across sounds, and 3.6 ms with the processor slowed four times, as Lighthouse does to stand in for a mid-range phone. The longest, `landing`, takes 5.5 ms and 40 ms. The sound itself is made on the browser's audio thread: while someone taps ten times a second, that takes about 10% of one core of the same laptop. After 30 seconds with nothing played, woodnote suspends its audio, and it costs nothing until the next sound.
 
@@ -404,7 +404,7 @@ In Chrome on a laptop with an AMD Ryzen 7 6800H, `playSound` holds the main thre
 
 ## Browsers
 
-Every push is tested in Chrome, Firefox and WebKit, Safari's engine, with [Playwright](https://playwright.dev): real presses on a real page, with the sound measured as it plays. Where there is no Web Audio, such as on the server, woodnote does nothing and throws nothing.
+Every push is tested in Chrome, Firefox and WebKit, Safari's engine, with [Playwright](https://playwright.dev): real presses on a real page, and in Chrome the browser's own autoplay rules, with the sound measured as it plays. Where there is no Web Audio, such as on the server, woodnote does nothing and throws nothing.
 
 ## Versioning
 
