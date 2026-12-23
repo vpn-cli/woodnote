@@ -406,6 +406,8 @@ In Chrome on a laptop with an AMD Ryzen 7 6800H, `playSound` holds the main thre
 
 Every push is tested in Chrome, Firefox and WebKit, Safari's engine, with [Playwright](https://playwright.dev): real presses on a real page, and in Chrome the browser's own autoplay rules, with the sound measured as it plays. Where there is no Web Audio, such as on the server, woodnote does nothing and throws nothing.
 
+The types work in TypeScript 5.0 and later, with `"moduleResolution"` set to `bundler`, `node16`, `nodenext` or the older `node`.
+
 ## Versioning
 
 woodnote follows [semantic versioning](https://semver.org) from 1.0.0. Anything that could break a page waits for a major version, and that includes a sound changing its name or changing enough that a page sounds noticeably different. [The changelog](CHANGELOG.md) lists every release.

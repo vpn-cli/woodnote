@@ -18,6 +18,7 @@ woodnote follows [semantic versioning](https://semver.org) from 1.0.0 on: a mino
 - Controls inside open shadow roots are heard, and `data-sound` on a custom element names the sound of the control inside it. `attachSounds` takes a `ShadowRoot`.
 - Enter and Space on a control drawn with a role, such as `<div role="switch">`, are heard.
 - `playSound(name, { waitMs: Infinity })` waits until audio starts, however long that takes.
+- `WavBytes`, the type of what `exportSound` and `encodeWav` return.
 
 ### Changed
 
@@ -41,6 +42,7 @@ woodnote follows [semantic versioning](https://semver.org) from 1.0.0 on: a mino
 - A checkbox, radio button or slider in an iframe whose document is attached is heard.
 - `renderSound` and `exportSound` without Web Audio, as in Node without node-web-audio-api, reject and say what they need, rather than throwing.
 - `waitMs` above about 24 days no longer drops the sound at once.
+- The types work in TypeScript 5.0 and later, which couldn't read `Uint8Array<ArrayBuffer>` before 5.7, and `woodnote/react` is found under `"moduleResolution": "node"`. CI checks them in 5.0.
 - A sound waiting for audio to start plays once the audio clock moves. WebKit reports audio as running a moment before its clock starts, and could lose a sound scheduled in that moment.
 
 ## 0.8.0 (2026-12-23)
