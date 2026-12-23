@@ -1,6 +1,6 @@
 # woodnote
 
-Interface sounds for the web, made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. Call `attachSounds()` and every button, link, tab and switch on the page makes a fitting sound, picked from what the control already tells screen readers. Visitors get a switch that turns sound off and remembers it. There are no audio files to load and no dependencies. Minified and gzipped, `playSound` alone adds 8.7 kB to a page, `attachSounds` with a sound switch 11.2 kB, and everything 12.3 kB; a bundler leaves out the React parts and the file export unless you use them.
+Interface sounds for the web, made with the Web Audio API: wooden taps, marimba and music-box notes, all in one key. Call `attachSounds()` and every button, link, tab and switch on the page makes a fitting sound, picked from what the control already tells screen readers. Visitors get a switch that turns sound off and remembers it. There are no audio files to load and no dependencies. Minified and gzipped, `playSound` alone adds 8.8 kB to a page, `attachSounds` with a sound switch 11.4 kB, and everything 12.5 kB; a bundler leaves out the React parts and the file export unless you use them.
 
 Every tuned sound except `error` comes from one pentatonic scale, D major unless you pick another, so any two of them, together or one after the other, sound right. Four kits change the instruments without changing the tune, and [sounds of your own](#your-own-sounds) are made from the same instruments. For apps, games and video, the sounds [come as WAV files](#audio-files) too. Sounds drift a little each time they play, so one heard twenty times is never quite the same twice.
 
@@ -394,10 +394,10 @@ import {
 
 | You import                                  | Adds, minified and gzipped |
 | ------------------------------------------- | -------------------------- |
-| `playSound`                                 | 8.7 kB                     |
-| `attachSounds` and `bindSoundToggle`        | 11.2 kB                    |
-| `useSoundCues` and `<SoundToggle />`        | 11.8 kB                    |
-| Everything                                  | 12.3 kB                    |
+| `playSound`                                 | 8.8 kB                     |
+| `attachSounds` and `bindSoundToggle`        | 11.4 kB                    |
+| `useSoundCues` and `<SoundToggle />`        | 11.9 kB                    |
+| Everything                                  | 12.5 kB                    |
 
 In Chrome on a laptop with an AMD Ryzen 7 6800H, `playSound` holds the main thread for 0.57 ms, the median across sounds, and 3.6 ms with the processor slowed four times, as Lighthouse does to stand in for a mid-range phone. The longest, `landing`, takes 5.5 ms and 40 ms. The sound itself is made on the browser's audio thread: while someone taps ten times a second, that takes about 10% of one core of the same laptop. After 30 seconds with nothing played, woodnote suspends its audio, and it costs nothing until the next sound.
 
