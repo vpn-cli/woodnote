@@ -136,7 +136,7 @@ Hover sounds are off unless you ask for them, since a page with many controls ma
 attachSounds(document, { hover: true });
 ```
 
-Then a faint `hover` plays as the mouse moves onto anything that would make a sound when pressed, once per control. It is heard only after the visitor's first press, because a browser won't start audio for a hover. Touch screens never hover.
+Then a faint `hover` plays as the mouse moves onto anything that would make a sound when pressed, once per control. It is heard only after the visitor's first press, because a browser won't start audio for a hover. Touch screens never hover. Inside an `attachSounds` nested in this one, that one's own options apply, so give it `hover: true` too for hover sounds there.
 
 To choose the sound yourself, use data attributes:
 
