@@ -12,6 +12,8 @@ interface Page {
   restMs: number;
   /** Each element listened to, with whoever listens there, the latest last. */
   roots: WeakMap<EventTarget, object[]>;
+  /** Sounds made with defineSound, which every copy of woodnote on the page can play. */
+  defined: Map<string, unknown>;
 }
 
 const KEY = Symbol.for("woodnote.page");
@@ -26,6 +28,7 @@ export function page(): Page {
   shared.waking ??= false;
   shared.restMs ??= 30_000;
   shared.roots ??= new WeakMap();
+  shared.defined ??= new Map();
   return shared as Page;
 }
 
@@ -82,11 +85,20 @@ function mayStart() {
   return activation ? activation.hasBeenActive : true;
 }
 
+/**
+ * Whether a sound can be scheduled now: audio is running, and woodnote isn't putting it to rest. While
+ * a rest is under way the state still says running, and a sound scheduled then would freeze with it
+ * and play late, at the next wake.
+ */
+export function isLive(ctx: AudioContext) {
+  return ctx.state === "running" && !page().resting;
+}
+
 /** Asks the browser to start audio, once it would. */
 export function wake() {
   const shared = page();
   const ctx = shared.context;
-  if (!ctx || ctx.state === "running" || ctx.state === "closed" || shared.waking) return;
+  if (!ctx || isLive(ctx) || ctx.state === "closed" || shared.waking) return;
   if (!shared.resting && !mayStart()) return;
   shared.waking = true;
   ctx.resume().then(
@@ -99,8 +111,14 @@ export function wake() {
  * Wakes audio that woodnote rested, ahead of a press: a browser takes from 30 ms (Chrome) to 150 ms
  * (Firefox) to start it again, which a sound waiting on the press would be heard late by.
  */
-export function wakeIfResting() {
-  if (page().resting) wake();
+export function wakeIfResting(allowed: () => boolean = () => true) {
+  if (page().resting && allowed()) wake();
+}
+
+/** Whether woodnote's audio is running, or resting: woodnote's own pause, which the browser would still let play. */
+export function isAudioOn() {
+  const shared = page();
+  return shared.context?.state === "running" || shared.resting;
 }
 
 /**
@@ -108,9 +126,10 @@ export function wakeIfResting() {
  * true after it.
  */
 export function isSoundUnlocked() {
-  const shared = page();
-  // Resting is woodnote's own pause: the browser would still let it play.
-  return shared.context?.state === "running" || shared.resting;
+  if (isAudioOn()) return true;
+  // Audio that hasn't been asked for yet, with sound off, say, would start now if it were.
+  const activation = typeof navigator === "undefined" ? undefined : navigator.userActivation;
+  return activation ? activation.hasBeenActive : false;
 }
 
 /** Marks `root` as listened to by `owner`, the latest there, until the returned function is called. */

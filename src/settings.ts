@@ -65,6 +65,8 @@ export interface SettingsHooks {
   off?: () => void;
   /** Called when the volume changes. */
   volume?: () => void;
+  /** Called when the kit changes. */
+  kit?: () => void;
 }
 
 /** The event that tells every woodnote on the page, from any copy of the package, that a choice changed. */
@@ -179,7 +181,11 @@ export function createSettings(hooks: SettingsHooks = {}): Settings {
       volume = Math.min(1, Math.max(0, Number(config.volume) || 0));
       if (volume !== before) hooks.volume?.();
     }
-    if (config.kit !== undefined) kit = pick("kit", config.kit, KIT_NAMES, kit);
+    if (config.kit !== undefined) {
+      const before = kit;
+      kit = pick("kit", config.kit, KIT_NAMES, kit);
+      if (kit !== before) hooks.kit?.();
+    }
     if (config.key !== undefined) key = pick("key", config.key, KEY_NAMES, key);
     if (config.scale !== undefined) scale = pick("scale", config.scale, SCALE_NAMES, scale);
     const newKey = config.storageKey !== undefined && config.storageKey !== storageKey;

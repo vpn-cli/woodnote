@@ -9,12 +9,12 @@ const CASES = [
   {
     name: "attachSounds and bindSoundToggle",
     code: `import { attachSounds, bindSoundToggle } from "./dist/index.js"; attachSounds(); bindSoundToggle(document.body);`,
-    budget: 11,
+    budget: 11.5,
   },
   {
     name: "React: useSoundCues and SoundToggle",
     code: `import { useSoundCues, SoundToggle } from "./dist/react.js"; console.log(useSoundCues, SoundToggle);`,
-    budget: 12,
+    budget: 12.5,
   },
   { name: "everything", code: `import * as all from "./dist/index.js"; console.log(all);`, budget: 13 },
 ];

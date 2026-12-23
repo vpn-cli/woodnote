@@ -5,7 +5,7 @@
 
 import { defineIn, definedSounds, toolsFor, type Defined, type DefinedSound, type SoundRecipe } from "./define.js";
 import { KITS } from "./kits.js";
-import { audioContext, restLater, wake } from "./page.js";
+import { audioContext, isLive, restLater, wake } from "./page.js";
 import { createSettings, type SoundConfig } from "./settings.js";
 import {
   RECIPES,
@@ -78,6 +78,9 @@ const KEY_SOUNDS = new Set<string>(["key", "key-miss", "key-space", "key-back"])
 /** How long a sound asked for while the browser holds audio may wait for it. Any later, it is stale. */
 const FRESH_MS = 500;
 
+/** The longest wait a timer can count; past it, setTimeout fires at once. */
+const LONGEST_WAIT = 2 ** 31 - 1;
+
 /** Names already reported as unknown, so each is reported once. */
 const unknown = new Set<string>();
 
@@ -86,11 +89,16 @@ export function createWoodnote(config: SoundConfig = {}): Woodnote {
   let engine: Engine | null = null;
   const own = new Map<string, Defined>();
   const lastPlayed = new Map<string, number>();
+  /** Sounds waiting for audio to start, each with what calls it off. */
+  const waiting = new Set<() => void>();
   const level = () => MASTER * settings.get().volume;
 
   const settings = createSettings({
     // Turning sounds off silences what is already playing, not only what comes next.
     off: () => stopSounds(),
+    // A new kit's sounds start on a new engine; what the old one is still ringing fades out now. A sound
+    // still waiting for audio to start plays in the new kit.
+    kit: () => retireEngine(),
     // A new volume reaches sounds already playing, as a knob would.
     volume: () => {
       if (!engine) return;
@@ -136,11 +144,17 @@ export function createWoodnote(config: SoundConfig = {}): Woodnote {
     });
   }
 
-  function stopSounds() {
+  function retireEngine() {
     if (!engine) return;
     retire(engine);
     // The next sound starts on a fresh engine.
     engine = null;
+  }
+
+  function stopSounds() {
+    // Sounds still waiting for audio to start are called off too, or they would play on the first press.
+    for (const cancel of [...waiting]) cancel();
+    retireEngine();
   }
 
   /**
@@ -179,22 +193,33 @@ export function createWoodnote(config: SoundConfig = {}): Woodnote {
     };
     const ctx = audioContext();
     if (!ctx) return;
-    if (ctx.state === "running") return play();
+    if (isLive(ctx)) return play();
+    let ticking: ReturnType<typeof setTimeout> | undefined;
     const hear = () => {
       if (ctx.state !== "running") return;
-      stop();
+      ctx.removeEventListener("statechange", hear);
+      clearTimeout(timer);
       // WebKit says audio is running a moment before its clock moves, and can lose a sound scheduled in
       // that moment: wait for the clock to tick, for no more than 100 ms.
       const from = ctx.currentTime;
       const since = performance.now();
-      const tick = () => (ctx.currentTime > from || performance.now() - since > 100 ? play() : setTimeout(tick, 4));
-      setTimeout(tick, 4);
+      const tick = () => {
+        if (ctx.currentTime > from || performance.now() - since > 100) {
+          waiting.delete(cancel);
+          play();
+        } else ticking = setTimeout(tick, 4);
+      };
+      ticking = setTimeout(tick, 4);
     };
-    const stop = () => {
+    const cancel = () => {
+      waiting.delete(cancel);
       clearTimeout(timer);
+      clearTimeout(ticking);
       ctx.removeEventListener("statechange", hear);
     };
-    const timer = setTimeout(stop, waitMs);
+    // Infinity waits until audio starts, however long that takes.
+    const timer = waitMs === Infinity ? undefined : setTimeout(cancel, Math.min(waitMs, LONGEST_WAIT));
+    waiting.add(cancel);
     ctx.addEventListener("statechange", hear);
   }
 
@@ -203,10 +228,12 @@ export function createWoodnote(config: SoundConfig = {}): Woodnote {
     if (!liveEngine()) return;
     // The same sound twice within a blink is one press heard twice: keep the first. Timed by the wall
     // clock, since the audio clock stands still while the browser holds audio.
+    // A note at another step is another press: an arrow key held down in a list moves the choice on.
     const now = performance.now();
     const gap = KEY_SOUNDS.has(name) ? 12 : 40;
-    if (now - (lastPlayed.get(name) ?? -Infinity) < gap) return;
-    lastPlayed.set(name, now);
+    const press = `${name} ${options.step ?? 0}`;
+    if (now - (lastPlayed.get(press) ?? -Infinity) < gap) return;
+    lastPlayed.set(press, now);
     const waitMs = options.waitMs;
     playWhenLive(name, options, typeof waitMs === "number" && waitMs >= 0 ? waitMs : FRESH_MS);
   }
@@ -218,7 +245,12 @@ export function createWoodnote(config: SoundConfig = {}): Woodnote {
     return next;
   }
 
-  function renderAt(name: PlayableSound, options: RenderOptions, seconds: number, rate: number, lead: number) {
+  async function renderAt(name: PlayableSound, options: RenderOptions, seconds: number, rate: number, lead: number) {
+    if (typeof OfflineAudioContext === "undefined") {
+      throw new Error(
+        "woodnote: rendering needs Web Audio, which this place doesn't have. In Node, install node-web-audio-api and first set globalThis.OfflineAudioContext = (await import(\"node-web-audio-api\")).OfflineAudioContext."
+      );
+    }
     const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
     // Everything random is chosen while the sound is laid out, before rendering starts.
     seeded(seedOf(options.seed), () => {
@@ -240,7 +272,8 @@ export function createWoodnote(config: SoundConfig = {}): Woodnote {
     getSoundConfig: settings.get,
     defineSound: (name, recipe) => defineIn(own, name, recipe),
     hasSound,
-    renderSound: (name, options = {}, seconds = 2.5) => renderAt(name, options, seconds, 44100, 0.01),
+    // Long enough by default for the whole of any sound: `landing` rings for about 11 seconds, the rest under 4.
+    renderSound: (name, options = {}, seconds = name === "landing" ? 11 : 4) => renderAt(name, options, seconds, 44100, 0.01),
   };
   inside.set(woodnote, { renderAt });
   return woodnote;

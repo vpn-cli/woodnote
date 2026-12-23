@@ -30,8 +30,18 @@ export function chosenIn(group: Element): Element | null {
   return group.querySelector("[aria-selected='true'], [aria-checked='true']");
 }
 
+/** The element a shadow root belongs to, if `el` is inside one. */
+export function hostOf(el: Element): Element | null {
+  const root = typeof el.getRootNode === "function" ? el.getRootNode() : null;
+  return (root as ShadowRoot | null)?.host ?? null;
+}
+
+/** Whether `el` is silenced, by itself or anything around it, out through any shadow roots it is in. */
 export function isSilenced(el: Element) {
-  return el.closest(SILENT) !== null;
+  for (let at: Element | null = el; at; at = hostOf(at)) {
+    if (at.closest(SILENT)) return true;
+  }
+  return false;
 }
 
 /** The other controls of its kind in the same group, itself included. */
@@ -111,7 +121,8 @@ export function cueFor(el: Element, has: Has = hasSound): Cue | null {
 /** A radio button's place among the others with its name, for its note. */
 export function radioStep(input: HTMLInputElement) {
   if (!input.name) return 0;
-  const scope = input.form ?? input.ownerDocument;
+  // Its form, else the document or shadow root it is in.
+  const scope = input.form ?? (input.getRootNode() as Document | ShadowRoot);
   const radios = Array.from(scope.querySelectorAll<HTMLInputElement>("input[type='radio']")).filter(
     (radio) => radio.name === input.name
   );

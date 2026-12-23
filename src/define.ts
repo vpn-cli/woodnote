@@ -1,6 +1,7 @@
 // Sounds of your own, made from the instruments woodnote's own sounds are made from. They play in the
 // key and scale in use, on the kit in use and in the same room, so they agree with everything else.
 import { air, blip, drift, swish, type Engine } from "./synth.js";
+import { page } from "./page.js";
 import { note } from "./tuning.js";
 
 declare const defined: unique symbol;
@@ -122,8 +123,11 @@ export interface Defined {
   play: (tools: SoundTools) => void;
 }
 
-/** The sounds defined for every woodnote so far, by name. */
-export const definedSounds = new Map<string, Defined>();
+/**
+ * The sounds defined for every woodnote so far, by name. They are kept with the page, so a second copy
+ * of woodnote in a bundle, or the export command's own copy, plays them too.
+ */
+export const definedSounds = /* @__PURE__ */ page().defined as Map<string, Defined>;
 
 /** How loud each instrument plays at level 1: about where woodnote's own sounds play it. */
 const USUAL = { mallet: 0.08, chime: 0.04, marimba: 0.06, bloom: 0.2, glow: 0.02, air: 0.25, swish: 0.07, blip: 0.08 };

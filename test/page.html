@@ -10,6 +10,9 @@
     <input id="slider" type="range" min="0" max="100" value="50" aria-label="Slider" />
     <script type="module">
       import * as woodnote from "/dist/index.js";
+      import { page } from "/dist/page.js";
+      // The state of the page's audio context, for tests to wait on: "running", "suspended" or undefined.
+      window.audioState = () => page().context?.state;
       woodnote.configureSound({ storageKey: null });
       // page.html?hover attaches with hover sounds on.
       woodnote.attachSounds(document, { hover: location.search.includes("hover") });

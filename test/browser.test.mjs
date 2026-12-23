@@ -379,9 +379,10 @@ test("volume scales what is rendered", async () => {
 });
 
 test("a click on a button wakes the engine through attachSounds", async () => {
-  assert.equal(await page.evaluate(() => window.woodnote.isSoundUnlocked()), false);
+  const running = () => window.audioState() === "running";
+  assert.equal(await page.evaluate(running), false);
   await page.click("#press");
-  await page.waitForFunction(() => window.woodnote.isSoundUnlocked(), null, { timeout: 3000 });
+  await page.waitForFunction(running, null, { timeout: 3000 });
 });
 
 test("changing kit while the engine is live rebuilds it and keeps playing", async () => {
@@ -517,10 +518,11 @@ test("with hover on, a hover is heard once audio runs, and never starts it", asy
   await hoverPage.waitForFunction(() => "woodnote" in window);
   await hoverPage.hover("#press");
   await hoverPage.waitForTimeout(80);
-  assert.equal(await hoverPage.evaluate(() => window.woodnote.isSoundUnlocked()), false, "a hover woke audio");
+  const running = () => window.audioState() === "running";
+  assert.equal(await hoverPage.evaluate(running), false, "a hover woke audio");
   // A click on text that isn't a control wakes audio without a sound of its own.
   await hoverPage.click("#blank");
-  await hoverPage.waitForFunction(() => window.woodnote.isSoundUnlocked(), null, { timeout: 3000 });
+  await hoverPage.waitForFunction(running, null, { timeout: 3000 });
   await hoverPage.mouse.move(1, 1);
   assert.ok((await startedBy(hoverPage, () => hoverPage.hover("#press"))) > 0, "hover made no sound");
   // Moving within the same control is still the one hover.
@@ -1048,6 +1050,260 @@ test("only key sounds get the shorter repeat window, not any name that starts wi
   });
   assert.equal(counts.key[1], counts.key[0] * 2, "a second key 20 ms after the first was dropped");
   assert.equal(counts.keynote[1], counts.keynote[0], "keynote 20 ms after itself was played twice");
+});
+
+/** A fresh test page. */
+async function freshPage(query = "") {
+  const fresh = await browser.newPage();
+  fresh.on("pageerror", (error) => errors.push(error.message));
+  await fresh.goto(`http://127.0.0.1:${server.address().port}/test/page.html${query}`);
+  await fresh.waitForFunction(() => "woodnote" in window);
+  return fresh;
+}
+
+/** Replaces `names` with quiet sounds that write down that they played, in `window.heard`. */
+function recordSounds(on, names = ["tap", "select", "deselect", "copy"]) {
+  return on.evaluate((names) => {
+    window.heard = [];
+    for (const name of names) {
+      window.woodnote.defineSound(name, { play: ({ air, step }) => (window.heard.push(step ? `${name} ${step}` : name), air(3000)) });
+    }
+  }, names);
+}
+
+/** What was heard after `action`, once at least `count` sounds have played or a second has passed. */
+async function heardAfter(on, action, count = 1) {
+  await on.evaluate(() => (window.heard = []));
+  await action();
+  await on.waitForFunction((count) => window.heard.length >= count, count, { timeout: 1000 }).catch(() => {});
+  await on.waitForTimeout(100);
+  return on.evaluate(() => window.heard);
+}
+
+test("controls inside a shadow root are heard, and the custom element around one can name its sound", async () => {
+  const fresh = await freshPage();
+  await recordSounds(fresh);
+  await fresh.evaluate(() => {
+    const make = (id, html, attributes = {}) => {
+      const host = document.createElement("div");
+      host.id = id;
+      for (const [name, value] of Object.entries(attributes)) host.setAttribute(name, value);
+      host.attachShadow({ mode: "open" }).innerHTML = html;
+      document.body.append(host);
+    };
+    make("shadow-button", "<button>Inside</button>");
+    make("shadow-copy", "<button>Copy</button>", { "data-sound": "copy" });
+    make("shadow-quiet", "<button>Quiet</button>", { "data-sound": "none" });
+    make("shadow-box", "<label><input type='checkbox'> Box</label>");
+  });
+  assert.deepEqual(await heardAfter(fresh, () => fresh.click("#shadow-button button")), ["tap"]);
+  assert.deepEqual(await heardAfter(fresh, () => fresh.click("#shadow-copy button")), ["copy"]);
+  assert.deepEqual(await heardAfter(fresh, () => fresh.click("#shadow-quiet button")), []);
+  assert.deepEqual(await heardAfter(fresh, () => fresh.click("#shadow-box input")), ["select 2"]);
+  assert.deepEqual(await heardAfter(fresh, () => fresh.click("#shadow-box input")), ["deselect 2"]);
+  await fresh.close();
+});
+
+test("a checkbox in a same-origin iframe is heard when its document is attached", async () => {
+  const fresh = await freshPage();
+  await recordSounds(fresh);
+  await fresh.evaluate(
+    () =>
+      new Promise((loaded) => {
+        const frame = document.createElement("iframe");
+        frame.id = "frame";
+        frame.srcdoc = "<label><input type='checkbox'> In a frame</label> <button>Frame button</button>";
+        frame.onload = () => {
+          window.woodnote.attachSounds(frame.contentDocument);
+          loaded();
+        };
+        document.body.append(frame);
+      })
+  );
+  const frame = fresh.frameLocator("#frame");
+  assert.deepEqual(await heardAfter(fresh, () => frame.locator("input").click()), ["select 2"]);
+  assert.deepEqual(await heardAfter(fresh, () => frame.locator("button").click()), ["tap"]);
+  await fresh.close();
+});
+
+test("Enter and Space on a control drawn with a role are heard once, and a native button's Enter once", async () => {
+  const fresh = await freshPage();
+  await recordSounds(fresh);
+  await fresh.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div id="aria-switch" role="switch" tabindex="0" aria-checked="false">Wi-Fi</div>
+       <div id="aria-button" role="button" tabindex="0">Go</div>
+       <label>Name <input id="name-field"></label>`
+    );
+    // The page's own handlers, as a component library would write them: the switch turns on Space,
+    // and the button calls click() for Enter, which woodnote can't trust and doesn't count.
+    const sw = document.querySelector("#aria-switch");
+    sw.addEventListener("keydown", (event) => {
+      if (event.key === " " || event.key === "Enter") sw.setAttribute("aria-checked", String(sw.getAttribute("aria-checked") !== "true"));
+    });
+    const go = document.querySelector("#aria-button");
+    go.addEventListener("keydown", (event) => event.key === "Enter" && go.click());
+  });
+  await fresh.focus("#aria-switch");
+  assert.deepEqual(await heardAfter(fresh, () => fresh.keyboard.press(" ")), ["select 2"]);
+  assert.deepEqual(await heardAfter(fresh, () => fresh.keyboard.press(" ")), ["deselect 2"]);
+  await fresh.focus("#aria-button");
+  assert.deepEqual(await heardAfter(fresh, () => fresh.keyboard.press("Enter")), ["tap"]);
+  await fresh.focus("#press");
+  assert.deepEqual(await heardAfter(fresh, () => fresh.keyboard.press("Enter")), ["tap"]);
+  // Enter typed into a field is not a press.
+  await fresh.focus("#name-field");
+  assert.deepEqual(await heardAfter(fresh, () => fresh.keyboard.press("Enter")), []);
+  await fresh.close();
+});
+
+test("rested audio stays asleep as the mouse moves while sound is off, and wakes once it is on", async () => {
+  const fresh = await freshPage();
+  const state = () => window.audioState();
+  await fresh.evaluate(async () => {
+    const { setRestDelay } = await import("/dist/page.js");
+    setRestDelay(200);
+    window.woodnote.playSound("tap");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    window.woodnote.setSoundEnabled(false);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    setRestDelay(30_000);
+  });
+  assert.equal(await fresh.evaluate(state), "suspended");
+  await fresh.mouse.move(40, 40);
+  await fresh.mouse.move(90, 70);
+  await fresh.waitForTimeout(300);
+  assert.equal(await fresh.evaluate(state), "suspended", "a mouse move woke audio with sound off");
+  await fresh.evaluate(() => window.woodnote.setSoundEnabled(true));
+  await fresh.mouse.move(40, 40);
+  await fresh.waitForFunction(() => window.audioState() === "running", null, { timeout: 3000 });
+  await fresh.close();
+});
+
+test("stopSounds calls off a sound still waiting for the first press, and waitMs: Infinity waits as long as it takes", async () => {
+  const held = await heldPage();
+  const press = async () => {
+    await held.click("#press");
+    await held.waitForTimeout(300);
+  };
+  // Waiting a minute, then stopped: the first press plays only its own sound.
+  await held.evaluate(() => {
+    window.woodnote.playSound("landing", { waitMs: 60_000 });
+    window.woodnote.stopSounds();
+  });
+  const first = await startedBy(held, press);
+  const again = await startedBy(held, press);
+  assert.equal(first, again, `the stopped landing played on the first press (${first} sources, a press starts ${again})`);
+  await held.close();
+
+  const waiting = await heldPage();
+  await waiting.evaluate(() => window.woodnote.playSound("notice", { waitMs: Infinity }));
+  await waiting.waitForTimeout(700);
+  // A click on text that isn't a control starts audio and makes no sound of its own.
+  const started = await startedBy(waiting, async () => {
+    await waiting.click("#blank");
+    await waiting.waitForTimeout(400);
+  });
+  assert.ok(started > 0, "a sound given waitMs: Infinity was dropped");
+  await waiting.close();
+});
+
+test("changing kit fades out what the old kit is still ringing, at once", async () => {
+  const listening = await listeningPage();
+  const left = await listening.evaluate(async () => {
+    const live = [];
+    for (const Node of [OscillatorNode, AudioBufferSourceNode]) {
+      const start = Node.prototype.start;
+      Node.prototype.start = function (...args) {
+        if (!(this.context instanceof OfflineAudioContext)) {
+          live.push(this);
+          this.addEventListener("ended", () => live.splice(live.indexOf(this), 1));
+        }
+        return start.apply(this, args);
+      };
+    }
+    window.woodnote.playSound("landing");
+    await wait(400);
+    const playing = live.length;
+    window.woodnote.configureSound({ kit: "glass" });
+    await wait(300);
+    const after = live.length;
+    window.woodnote.configureSound({ kit: "wood" });
+    return { playing, after };
+  });
+  await listening.close();
+  assert.ok(left.playing > 10, `landing started only ${left.playing} sources`);
+  assert.equal(left.after, 0, `${left.after} sources were still running after the kit changed`);
+});
+
+test("the same sound at another step is another press, not a repeat", async () => {
+  const fresh = await freshPage();
+  await recordSounds(fresh, ["select"]);
+  await fresh.evaluate(() => window.woodnote.playSound("tap"));
+  await fresh.waitForFunction(() => window.woodnote.isSoundUnlocked(), null, { timeout: 3000 });
+  await fresh.waitForTimeout(200);
+  const steps = await heardAfter(
+    fresh,
+    () =>
+      fresh.evaluate(() => {
+        const { playSound } = window.woodnote;
+        playSound("select", { step: 1 });
+        playSound("select", { step: 2 });
+        playSound("select", { step: 2 });
+      }),
+    2
+  );
+  assert.deepEqual(steps, ["select 1", "select 2"]);
+  await fresh.close();
+});
+
+test("a sound defined with one copy of woodnote is played by another copy's attachSounds", async () => {
+  const fresh = await pageWithWidget();
+  await fresh.evaluate(async () => {
+    const other = await import("/test/copy-dist/index.js");
+    other.configureSound({ storageKey: null });
+    other.attachSounds(document.querySelector("#widget"));
+    window.heard = [];
+    // Defined with the page's copy; the press inside the widget is heard by the other copy.
+    window.woodnote.defineSound("coin", { play: ({ air }) => (window.heard.push("coin"), air(3000)) });
+    document.querySelector("#inside").dataset.sound = "coin";
+  });
+  assert.deepEqual(await heardAfter(fresh, () => fresh.click("#inside")), ["coin"]);
+  await fresh.close();
+});
+
+test("with the browser's own autoplay rules, sound is unlocked by the first press even with sound off", { skip: CHROME_ONLY }, async () => {
+  // Without the flag the other tests run with, Chrome holds audio until a press, as it does for visitors.
+  const strict = await chromium.launch({ channel: "chrome" });
+  try {
+    // From the page itself: Playwright's evaluate counts as a press.
+    const fresh = await strict.newPage();
+    await fresh.addInitScript(() =>
+      addEventListener("load", () => {
+        window.woodnote.configureSound({ defaultOn: false });
+        window.unlockedBefore = window.woodnote.isSoundUnlocked();
+      })
+    );
+    await fresh.goto(`http://127.0.0.1:${server.address().port}/test/page.html`);
+    await fresh.waitForFunction(() => "unlockedBefore" in window);
+    assert.equal(await fresh.evaluate(() => window.unlockedBefore), false);
+    await fresh.click("#blank");
+    assert.equal(await fresh.evaluate(() => window.woodnote.isSoundUnlocked()), true);
+
+    // Sound on: a tap asked for before any press is dropped, not played late with the first one.
+    const second = await strict.newPage();
+    await second.addInitScript(() => addEventListener("load", () => window.woodnote.playSound("tap")));
+    await second.goto(`http://127.0.0.1:${server.address().port}/test/page.html`);
+    await second.waitForTimeout(800);
+    const started = await startedBy(second, async () => {
+      await second.click("#blank");
+      await second.waitForTimeout(400);
+    });
+    assert.equal(started, 0, "a tap from before the first press played on it");
+  } finally {
+    await strict.close();
+  }
 });
 
 test("the page threw no errors", () => {

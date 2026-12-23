@@ -1,15 +1,58 @@
-import { CHOICES, PRESSABLE, choiceCue, chosenIn, cueFor, isHeardOnChange, isSilenced, radioStep, slideStep, type Cue } from "./cues.js";
+import {
+  CHOICES,
+  PRESSABLE,
+  choiceCue,
+  chosenIn,
+  cueFor,
+  hostOf,
+  isHeardOnChange,
+  isSilenced,
+  radioStep,
+  slideStep,
+  type Cue,
+} from "./cues.js";
 import { main } from "./main.js";
-import { claim, hears, isSoundUnlocked, wakeIfResting } from "./page.js";
+import { claim, hears, isAudioOn, wakeIfResting } from "./page.js";
 import type { Woodnote } from "./woodnote.js";
 
 /** The keys that move the choice in a tab list, radio group or list box. */
 const MOVES = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
 
+/** Controls the browser presses on its own for Enter and Space, with a click heard as any other. */
+const NATIVE = "a[href], button, input, select, textarea, summary";
+
+/** Whether `node` is an element. Checked by shape, so an element of an iframe counts too. */
+function isElement(node: unknown): node is Element {
+  return typeof (node as Element | null)?.matches === "function";
+}
+
+/** Whether `node` is an `<input>`, of this window or an iframe's. */
+function isInput(node: unknown): node is HTMLInputElement {
+  return isElement(node) && node.tagName === "INPUT";
+}
+
+/** Where `x`, in the coordinates of the window `el` is shown in, sits across it, from 0 to 1. */
+function share(el: Element, x: number) {
+  const view = el.ownerDocument?.defaultView ?? window;
+  return x / view.innerWidth;
+}
+
 /** Where an element sits across the screen, from 0 at the left edge to 1 at the right. */
 function across(el: Element) {
   const box = el.getBoundingClientRect();
-  return (box.left + box.width / 2) / window.innerWidth;
+  return share(el, box.left + box.width / 2);
+}
+
+/**
+ * The elements an event passed through, from where it happened outwards. This goes into shadow roots,
+ * where `event.target` stops at the custom element that holds one.
+ */
+function pathOf(event: Event): EventTarget[] {
+  const path = typeof event.composedPath === "function" ? event.composedPath() : [];
+  if (path.length > 0) return path;
+  const out: EventTarget[] = [];
+  for (let at = event.target as Element | null; at; at = at.parentElement) out.push(at);
+  return out;
 }
 
 export interface AttachOptions {
@@ -27,32 +70,64 @@ export interface AttachOptions {
  * Gives every press under `root` (the whole document by default) a sound that fits it, heard on the
  * press, from the side of the screen it happened on. A touch is heard when it turns out to be a tap,
  * so scrolling makes no sound. Radio buttons and checkboxes are heard when they change, and sliders as
- * they move. Returns a function that removes the listeners.
+ * they move. Controls inside shadow roots, such as a design system's custom elements, are heard too.
+ * Returns a function that removes the listeners.
  *
  * Where several are attached around a press, on the document and on an element inside it, only the one
  * nearest the press plays, so each press is heard once.
  */
-export function attachSounds(root?: Document | Element | null, { hover = false, woodnote = main }: AttachOptions = {}): () => void {
+export function attachSounds(
+  root?: Document | Element | ShadowRoot | null,
+  { hover = false, woodnote = main }: AttachOptions = {}
+): () => void {
   const target: EventTarget | null = root ?? (typeof document === "undefined" ? null : document);
   if (!target) return () => {};
-  const { playSound, prepareSound, hasSound } = woodnote;
-  const cueOf = (el: Element) => cueFor(el, hasSound);
+  const { playSound, prepareSound, hasSound, isSoundEnabled } = woodnote;
   /** This attachment, as the page's list of who listens where knows it. */
   const me = {};
 
-  // An <input> checkbox given a role (role="switch" is common) is still a checkbox: its change is heard,
-  // so its press is not, or it would sound twice.
-  const pressableAt = (target: EventTarget | null) => {
-    const el = (target as Element | null)?.closest?.(PRESSABLE) ?? null;
-    return el && !isHeardOnChange(el) ? el : null;
+  /**
+   * The control an event happened on: the nearest one on its way out to `root`. With `changing`, a
+   * checkbox or radio button stops the search: it is heard as it changes, so its press is not, or it
+   * would sound twice. That holds for one with a role too (role="switch" is common).
+   */
+  const controlIn = (event: Event, changing: "stop" | "pass") => {
+    for (const node of pathOf(event)) {
+      if (node === target) break;
+      if (!isElement(node)) continue;
+      if (changing === "stop" && isHeardOnChange(node)) return null;
+      if (node.matches(PRESSABLE)) return node;
+    }
+    return null;
   };
 
-  const press = (pressed: EventTarget | null, x?: number) => {
-    const el = pressableAt(pressed);
+  /** The sound for `el`. A custom element can name the sound of the control drawn inside it with data-sound. */
+  const cueOf = (el: Element): Cue | null => {
+    const own = cueFor(el, hasSound);
+    if (!own || el.hasAttribute("data-sound")) return own;
+    for (let host = hostOf(el); host; host = hostOf(host)) {
+      const named = host.getAttribute("data-sound");
+      if (named && hasSound(named)) return { name: named, step: Number(host.getAttribute("data-sound-step")) || 0 };
+    }
+    return own;
+  };
+
+  const press = (el: Element | null, x?: number) => {
     if (!el) return;
     const cue = cueOf(el);
     if (cue) playSound(cue.name, { x: x ?? across(el), step: cue.step });
   };
+
+  /** A checkbox or radio button that has just changed. */
+  const changed = (input: HTMLInputElement) => {
+    if (isSilenced(input) || input.disabled) return;
+    const x = across(input.closest("label") ?? input);
+    if (input.type === "radio") playSound("select", { x, step: radioStep(input) });
+    else if (input.type === "checkbox") playSound(input.checked ? "select" : "deselect", { x, step: 2 });
+  };
+
+  /** Rested audio starts waking as the visitor heads for a control, if this woodnote's sound is on. */
+  const approach = () => wakeIfResting(isSoundEnabled);
 
   // A finger that lands on a link may be starting a scroll, so a touch is heard on the click it turns
   // into, and not at all if it turns into a scroll. Its sound is still chosen as the finger lands, when
@@ -63,15 +138,15 @@ export function attachSounds(root?: Document | Element | null, { hover = false, 
     const pointer = event as PointerEvent;
     touched = null;
     if (pointer.button !== 0) return;
+    const el = controlIn(event, "stop");
     if (pointer.pointerType === "touch") {
       // The sound comes when the finger lifts; audio can start waking now.
-      wakeIfResting();
-      const el = pressableAt(pointer.target);
+      approach();
       const cue = el ? cueOf(el) : null;
       if (el && cue) touched = { el, cue };
       return;
     }
-    press(pointer.target, pointer.clientX / window.innerWidth);
+    if (el) press(el, share(el, pointer.clientX));
   };
 
   const handleCancel = () => {
@@ -81,28 +156,41 @@ export function attachSounds(root?: Document | Element | null, { hover = false, 
   const handleClick = (event: Event) => {
     const click = event as MouseEvent;
     if (!click.isTrusted) return;
+    // A checkbox or radio button inside a shadow root changes where the page can't hear it, since its
+    // change event stays inside. By its click it has changed, so it is heard then.
+    const first = pathOf(event).find(isElement);
+    if (isInput(first) && isHeardOnChange(first) && hostOf(first)) return changed(first);
     // Enter or Space on a button or link arrives as a click with no pointer behind it.
-    if (click.detail === 0) return press(click.target);
+    if (click.detail === 0) return press(controlIn(event, "stop"));
     const touch = touched;
     touched = null;
-    if (touch && pressableAt(click.target) === touch.el) {
-      playSound(touch.cue.name, { x: click.clientX / window.innerWidth, step: touch.cue.step });
+    if (touch && controlIn(event, "stop") === touch.el) {
+      playSound(touch.cue.name, { x: share(touch.el, click.clientX), step: touch.cue.step });
     }
+  };
+
+  // Enter and Space on a control drawn with a role, such as a <div role="switch">, make no click the
+  // page can trust, so the key is the press. Its sound is chosen before the page's own handler runs.
+  const handleKey = (event: Event) => {
+    const key = event as KeyboardEvent;
+    if ((key.key !== "Enter" && key.key !== " ") || key.repeat || !key.isTrusted) return;
+    const first = pathOf(event).find(isElement);
+    // Keys typed into a field are words, not presses.
+    if (!first || first.matches("input, textarea, select") || (first as HTMLElement).isContentEditable) return;
+    const el = controlIn(event, "stop");
+    if (el && !el.matches(NATIVE)) press(el);
   };
 
   // Radio buttons, checkboxes and drop-down lists are heard when they change, by click or by key.
   const handleChange = (event: Event) => {
-    const input = event.target as Element | null;
-    if (!input?.closest || isSilenced(input)) return;
+    const input = pathOf(event).find(isElement);
+    if (!input) return;
     if (input.tagName === "SELECT") {
       const list = input as HTMLSelectElement;
-      if (!list.multiple) playSound("select", { x: across(list), step: Math.max(0, list.selectedIndex) });
+      if (!list.multiple && !isSilenced(list)) playSound("select", { x: across(list), step: Math.max(0, list.selectedIndex) });
       return;
     }
-    if (!(input instanceof HTMLInputElement)) return;
-    const x = across(input.closest("label") ?? input);
-    if (input.type === "radio") playSound("select", { x, step: radioStep(input) });
-    else if (input.type === "checkbox") playSound(input.checked ? "select" : "deselect", { x, step: 2 });
+    if (isInput(input)) changed(input);
   };
 
   // In a tab list, radio group or list box, arrow keys can move the choice with no press at all. The
@@ -110,7 +198,7 @@ export function attachSounds(root?: Document | Element | null, { hover = false, 
   // watched for a moment after the key for the choice to change.
   const handleArrow = (event: Event) => {
     if (!MOVES.has((event as KeyboardEvent).key) || typeof MutationObserver === "undefined") return;
-    const group = (event.target as Element | null)?.closest?.(CHOICES);
+    const group = pathOf(event).find(isElement)?.closest(CHOICES);
     if (!group) return;
     const before = chosenIn(group);
     const watch = new MutationObserver(() => {
@@ -131,19 +219,22 @@ export function attachSounds(root?: Document | Element | null, { hover = false, 
   // A slider is heard as its value moves, once for each tenth of its range it reaches, and not for
   // the step it starts on, which is noted when it is pressed or focused.
   const sliderAt = new WeakMap<HTMLInputElement, number>();
-  const isSlider = (el: EventTarget | null): el is HTMLInputElement =>
-    el instanceof HTMLInputElement && el.type === "range" && !isSilenced(el) && !el.disabled;
+  const sliderIn = (event: Event) => {
+    const el = pathOf(event).find(isElement);
+    return isInput(el) && el.type === "range" && !isSilenced(el) && !el.disabled ? el : null;
+  };
   const noteSlider = (event: Event) => {
-    if (isSlider(event.target)) sliderAt.set(event.target, slideStep(event.target));
+    const slider = sliderIn(event);
+    if (slider) sliderAt.set(slider, slideStep(slider));
   };
   const handleInput = (event: Event) => {
-    const input = event.target;
-    if (!isSlider(input)) return;
+    const input = sliderIn(event);
+    if (!input) return;
     const step = slideStep(input);
     if (sliderAt.get(input) === step) return;
     sliderAt.set(input, step);
     const box = input.getBoundingClientRect();
-    playSound("slide", { x: (box.left + (box.width * step) / 10) / window.innerWidth, step });
+    playSound("slide", { x: share(input, box.left + (box.width * step) / 10), step });
   };
 
   // Hover is heard once per control entered, from a mouse only, and only while audio is running.
@@ -151,10 +242,10 @@ export function attachSounds(root?: Document | Element | null, { hover = false, 
   const handleOver = (event: Event) => {
     const pointer = event as PointerEvent;
     if (pointer.pointerType !== "mouse") return;
-    const el = (pointer.target as Element | null)?.closest?.(PRESSABLE) ?? null;
+    const el = controlIn(event, "pass");
     if (el === hovered) return;
     hovered = el;
-    if (el && isSoundUnlocked() && cueOf(el)) playSound("hover", { x: pointer.clientX / window.innerWidth });
+    if (el && isAudioOn() && cueOf(el)) playSound("hover", { x: share(el, pointer.clientX) });
   };
 
   // A phone lets audio start only once a touch ends, so every gesture also wakes it.
@@ -168,6 +259,7 @@ export function attachSounds(root?: Document | Element | null, { hover = false, 
     ["click", handleClick],
     ["change", handleChange],
     ["keydown", handleArrow],
+    ["keydown", handleKey],
     ["input", handleInput],
     ["pointerup", wake],
     ["keydown", wake],
@@ -183,11 +275,8 @@ export function attachSounds(root?: Document | Element | null, { hover = false, 
   ]);
   // Audio woodnote rested after a quiet while starts again as the visitor heads for something to press:
   // the mouse moving, focus moving, or a finger landing (in handlePointer). By the press, it is running.
-  const approach: [string, (event: Event) => void][] = ["pointermove", "focusin"].map((type) => [
-    type,
-    wakeIfResting,
-  ]);
-  const all = [...heard, ...approach];
+  const approaching: [string, (event: Event) => void][] = ["pointermove", "focusin"].map((type) => [type, approach]);
+  const all = [...heard, ...approaching];
   const release = claim(target, me);
   const options = { capture: true, passive: true };
   for (const [type, listener] of all) target.addEventListener(type, listener, options);
