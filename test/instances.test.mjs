@@ -67,3 +67,41 @@ test("a bad setting given to createWoodnote is reported and the default kept", (
   assert.equal(widget.getSoundConfig().storageKey, "woodnote");
   assert.equal(warnings.length, 2);
 });
+
+test("a woodnote nothing refers to any more can be garbage-collected", async () => {
+  const { setFlagsFromString } = await import("node:v8");
+  const { runInNewContext } = await import("node:vm");
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  localStorage.clear();
+  // Made in a function of their own, so that no variable of this one still holds the last of them.
+  const made = madeAndDropped(20);
+  for (let i = 0; i < 10 && made.some((ref) => ref.deref()); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    gc();
+  }
+  const held = made.filter((ref) => ref.deref()).length;
+  assert.equal(held, 0, `the page still holds ${held} of 40 woodnotes and their listeners, which nobody uses`);
+  // The ones still in use follow the choice as before.
+  const kept = createWoodnote();
+  setSoundEnabled(false);
+  assert.equal(kept.isSoundEnabled(), false);
+  setSoundEnabled(true);
+  assert.equal(kept.isSoundEnabled(), true);
+});
+
+/** Makes `count` woodnotes that follow the visitor's choice, and returns weak references to them and their listeners. */
+function madeAndDropped(count) {
+  const made = [];
+  for (let i = 0; i < count; i++) {
+    const widget = createWoodnote({ kit: "felt" });
+    // Reading the choice and listening for changes is what starts a woodnote following other tabs.
+    widget.isSoundEnabled();
+    // The page's own listener goes with the woodnote, not only the woodnote object: what a woodnote holds
+    // was what the window kept alive.
+    const listener = () => {};
+    widget.onSoundChange(listener);
+    made.push(new WeakRef(widget), new WeakRef(listener));
+  }
+  return made;
+}

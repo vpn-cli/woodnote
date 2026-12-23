@@ -78,6 +78,40 @@ interface ChoiceDetail {
   from: unknown;
 }
 
+/** One woodnote's settings, as the page's listeners reach them. */
+interface Follower {
+  stored(event: StorageEvent): void;
+  chose(detail: ChoiceDetail): void;
+}
+
+/**
+ * Every woodnote's settings that follow the visitor's choice, held weakly: listeners on the window
+ * would otherwise keep every woodnote ever made alive, with its sounds, after the page let go of it.
+ */
+const followers = new Set<{ deref(): Follower | undefined }>();
+let listening = false;
+
+/** Has `follower` hear choices made in other tabs and in other woodnotes on this page. */
+function followChoices(follower: Follower) {
+  if (!listening) {
+    listening = true;
+    const each = (hear: (f: Follower) => void) => {
+      for (const ref of followers) {
+        const found = ref.deref();
+        if (found) hear(found);
+        else followers.delete(ref);
+      }
+    };
+    window.addEventListener("storage", (event) => each((f) => f.stored(event)));
+    window.addEventListener(SAME_PAGE, (event) => {
+      const detail = (event as CustomEvent<ChoiceDetail>).detail;
+      if (detail) each((f) => f.chose(detail));
+    });
+  }
+  // A browser without WeakRef keeps every woodnote, as all of them were kept before.
+  followers.add(typeof WeakRef === "function" ? new WeakRef(follower) : { deref: () => follower });
+}
+
 /** A sound setting is never worth breaking a page over: an unknown value is reported and skipped. */
 function pick<T extends string>(what: string, value: unknown, allowed: readonly T[], current: T): T {
   if ((allowed as readonly unknown[]).includes(value)) return value as T;
@@ -112,10 +146,8 @@ export function createSettings(hooks: SettingsHooks = {}): Settings {
   }
 
   /** Follows the choice when it changes in another tab, or in another woodnote on this page. */
-  function watch() {
-    if (watching || typeof window === "undefined") return;
-    watching = true;
-    window.addEventListener("storage", (event) => {
+  const follower: Follower = {
+    stored(event) {
       // Until the choice has been read here, nothing can be showing the old one. A null key means
       // another tab cleared storage.
       if (choice === undefined || storageKey === null || (event.key !== null && event.key !== storageKey)) return;
@@ -125,12 +157,17 @@ export function createSettings(hooks: SettingsHooks = {}): Settings {
         return;
       }
       follow(undefined);
-    });
-    window.addEventListener(SAME_PAGE, (event) => {
-      const detail = (event as CustomEvent<ChoiceDetail>).detail;
-      if (!detail || detail.from === settings || storageKey === null || detail.key !== storageKey) return;
+    },
+    chose(detail) {
+      if (detail.from === settings || storageKey === null || detail.key !== storageKey) return;
       follow(detail.on === true);
-    });
+    },
+  };
+
+  function watch() {
+    if (watching || typeof window === "undefined") return;
+    watching = true;
+    followChoices(follower);
   }
 
   function stored(): boolean | null {
